@@ -482,7 +482,7 @@ const HomeScreen = ({ navigation }) => {
                         <NeonText size={20} weight="bold" color={COLORS.hotPink} glow>
                             ENTER NAME
                         </NeonText>
-                        <NeonText size={14} color={COLORS.text} style={styles.modalBody}>
+                        <NeonText size={14} color={COLORS.textSecondary} style={styles.modalBody}>
                             Please enter a name to host a session.
                         </NeonText>
                         <TouchableOpacity
@@ -674,6 +674,37 @@ const getStyles = (COLORS) => StyleSheet.create({
     dismissBtn: {
         paddingVertical: 8,
         paddingHorizontal: 20,
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.85)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 24,
+    },
+    modalContent: {
+        backgroundColor: '#0d0d1a',
+        borderRadius: 18,
+        borderWidth: 1.5,
+        borderColor: COLORS.hotPink,
+        paddingVertical: 28,
+        paddingHorizontal: 24,
+        alignItems: 'center',
+        width: '100%',
+        maxWidth: 340,
+    },
+    modalBody: {
+        marginTop: 10,
+        marginBottom: 22,
+        textAlign: 'center',
+    },
+    modalBtn: {
+        paddingVertical: 10,
+        paddingHorizontal: 28,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: COLORS.neonCyan,
+        backgroundColor: 'rgba(0, 248, 255, 0.1)',
     },
 });
 

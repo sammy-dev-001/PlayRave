@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import { useTheme } from '../context/ThemeContext';
-import GameIcon from '../components/GameIcon';
+import GameGridCard from '../components/GameGridCard';
 import { LocalGamesRegistry } from '../data/GameRegistry';
 
 const getGameCategories = (COLORS) => ({
@@ -24,7 +24,12 @@ const TWO_PLAYER_HEAD_TO_HEAD_GAMES = ['tic-tac-toe', 'connect-four', 'checkers'
 const LocalGameSelectionScreen = ({ route, navigation }) => {
     const { COLORS } = useTheme();
     const { width: SCREEN_WIDTH } = useWindowDimensions();
-    const styles = useMemo(() => getStyles(COLORS, SCREEN_WIDTH), [COLORS, SCREEN_WIDTH]);
+    const isDesktop = SCREEN_WIDTH > 768;
+    const containerPadding = SCREEN_WIDTH < 375 ? 12 : SCREEN_WIDTH >= 768 ? 32 : 20;
+    const columns = isDesktop ? 4 : 2;
+    const cardGap = 12;
+    const cardWidth = Math.floor((SCREEN_WIDTH - containerPadding * 2 - cardGap * (columns - 1)) / columns);
+    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const { players, isSinglePlayer = false } = route.params;
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -82,37 +87,21 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
         </TouchableOpacity>
     );
 
-    const renderGameCard = (game) => (
-        <TouchableOpacity
-            key={game.id}
-            style={styles.gameCard}
-            onPress={() => handleSelectGame(game)}
-            disabled={game.comingSoon}
-        >
-            <GameIcon gameId={game.id} fallbackIcon={game.icon} size={null} style={[StyleSheet.absoluteFillObject, { width: '100%', height: '100%', borderRadius: 12 }]} />
-            <View style={styles.cardOverlay}>
-                <View style={styles.cardHeader}>
-                    <View style={styles.playerBadge}>
-                        <Ionicons name="people" size={10} color="#fff" />
-                        <NeonText size={10} color="#fff">
-                            {game.maxPlayers === 1 || (isSinglePlayer && game.singlePlayerRouteComponent)
-                                ? '1P vs AI'
-                                : `${game.minPlayers || 2}-${game.maxPlayers || 10}`}
-                        </NeonText>
-                    </View>
-                </View>
-
-                <View style={styles.cardFooter}>
-                    <NeonText size={16} weight="bold" color="#fff" glow variant="arcade">
-                        {game.name.toUpperCase()}
-                    </NeonText>
-                    <NeonText size={9} color="rgba(255,255,255,0.7)" numberOfLines={1}>
-                        {game.description}
-                    </NeonText>
-                </View>
-            </View>
-        </TouchableOpacity>
-    );
+    const renderGameCard = (game) => {
+        const badgeText = game.maxPlayers === 1 || (isSinglePlayer && game.singlePlayerRouteComponent)
+            ? '1P vs AI'
+            : `${game.minPlayers || 2}-${game.maxPlayers || 10}`;
+        return (
+            <GameGridCard
+                key={game.id}
+                game={game}
+                badgeText={badgeText}
+                cardWidth={cardWidth}
+                onPress={() => handleSelectGame(game)}
+                disabled={game.comingSoon}
+            />
+        );
+    };
 
     return (
         <NeonContainer showBackButton scrollable>
@@ -158,7 +147,7 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
     );
 };
 
-const getStyles = (COLORS, SCREEN_WIDTH) => StyleSheet.create({
+const getStyles = (COLORS) => StyleSheet.create({
     searchContainer: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -191,44 +180,7 @@ const getStyles = (COLORS, SCREEN_WIDTH) => StyleSheet.create({
     gameGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        paddingHorizontal: 12,
-        justifyContent: 'space-between',
-    },
-    gameCard: {
-        width: SCREEN_WIDTH > 768 ? '23%' : '47%',
-        height: SCREEN_WIDTH > 768 ? (SCREEN_WIDTH * 0.23) : (SCREEN_WIDTH * 0.47),
-        marginBottom: 12,
-        borderRadius: 12,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
-        backgroundColor: '#0a0a1a',
-    },
-    cardOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0,0,0,0.2)',
-        padding: 6,
-        justifyContent: 'space-between'
-    },
-    cardHeader: {
-        flexDirection: 'row',
-        justifyContent: 'flex-end'
-    },
-    playerBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(0,0,0,0.8)',
-        paddingHorizontal: 4,
-        paddingVertical: 2,
-        borderRadius: 4,
-        gap: 3,
-    },
-    cardFooter: {
-        backgroundColor: 'rgba(0,0,0,0.8)',
-        padding: 5,
-        borderRadius: 6,
-        borderWidth: 0.5,
-        borderColor: 'rgba(255,255,255,0.1)'
+        gap: 12,
     },
 });
 

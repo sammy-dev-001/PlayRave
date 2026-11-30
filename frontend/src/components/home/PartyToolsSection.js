@@ -46,7 +46,7 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
             activeOpacity={1}
             style={[styles.cardTouchable, isWide && { flex: 1 }]}
         >
-            <Animated.View style={{ transform: [{ scale: scaleAnim }], height: '100%' }}>
+            <Animated.View style={[{ transform: [{ scale: scaleAnim }] }, isWide && { height: '100%' }]}>
                 <GlassView
                     style={[
                         styles.toolCard,
@@ -217,6 +217,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         position: "absolute",
         bottom: -7,
         alignSelf: "center",
+        minWidth: 62,
         paddingHorizontal: 6,
         paddingVertical: 1.5,
         borderRadius: 6,
@@ -231,7 +232,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         elevation: 3,
     },
     badgeText: {
-        letterSpacing: 0.6,
+        letterSpacing: 0.2,
         textAlign: "center",
         ...(Platform.OS === "web" ? { whiteSpace: "nowrap" } : {}),
     },

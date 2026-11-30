@@ -15,13 +15,13 @@ const GAME_DATA = {
         duration: 10,
         tags: ['knowledge', 'quiz']
     },
-    'would-you-rather': {
-        minPlayers: 2,
-        maxPlayers: 30,
+    'whot': {
+        minPlayers: 1,
+        maxPlayers: 8,
         vibe: 'social',
         energy: 'chill',
         duration: 15,
-        tags: ['discussion', 'social']
+        tags: ['cards', 'classic']
     },
     'whos-most-likely': {
         minPlayers: 3,
@@ -39,9 +39,9 @@ const GAME_DATA = {
         duration: 15,
         tags: ['deception', 'social']
     },
-    'confession-roulette': {
+    'whispers': {
         minPlayers: 3,
-        maxPlayers: 15,
+        maxPlayers: 10,
         vibe: 'party',
         energy: 'high',
         duration: 20,
@@ -55,13 +55,13 @@ const GAME_DATA = {
         duration: 3,
         tags: ['typing', 'speed']
     },
-    'memory-chain': {
+    'ludo': {
         minPlayers: 2,
-        maxPlayers: 10,
+        maxPlayers: 4,
         vibe: 'competitive',
         energy: 'medium',
-        duration: 10,
-        tags: ['memory', 'brain']
+        duration: 15,
+        tags: ['board', 'classic']
     },
     'math-blitz': {
         minPlayers: 2,
@@ -87,9 +87,9 @@ const GAME_DATA = {
         duration: 20,
         tags: ['spicy', 'dares']
     },
-    'spin-the-bottle': {
-        minPlayers: 4,
-        maxPlayers: 12,
+    'draw-battle': {
+        minPlayers: 2,
+        maxPlayers: 8,
         vibe: 'party',
         energy: 'high',
         duration: 15,

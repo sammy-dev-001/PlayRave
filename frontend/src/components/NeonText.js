@@ -35,18 +35,26 @@ const NeonText = ({
     const hasEmoji = typeof children === 'string' && /[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]/u.test(children);
 
     // Map variant to actual font family
+    const isWeb = Platform.OS === 'web';
+    const isBold = weight === 'bold';
     let fontFamily = FONTS.regular;
-    if (variant === 'display') fontFamily = FONTS.display;
-    if (variant === 'arcade') fontFamily = FONTS.arcade;
-    if (weight === 'bold' && variant === 'regular') fontFamily = FONTS.bold;
+    if (variant === 'display') {
+        fontFamily = FONTS.display;
+    } else if (variant === 'arcade') {
+        fontFamily = !isWeb && isBold ? 'OrbitronBold' : FONTS.arcade;
+    } else if (isBold) {
+        fontFamily = FONTS.bold;
+    }
 
     const textStyles = [
         styles.text,
         {
             color: finalColor,
             fontSize: scaledSize,
-            fontFamily: fontFamily,
-            fontWeight: weight === 'bold' ? '700' : '400',
+            fontFamily,
+            // Native uses dedicated bold font faces; passing numeric fontWeight on single-weight
+            // custom TTFs (like Righteous) causes Android to drop the custom typeface.
+            ...(isWeb && { fontWeight: isBold ? '700' : '400' }),
             // On Android, use undefined fontFamily for emoji content to ensure proper rendering
             ...(hasEmoji && Platform.OS === 'android' && { fontFamily: undefined })
         },

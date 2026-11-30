@@ -50,7 +50,7 @@ const ALIASES = {
     'whot-ai': 'whot',
 };
 
-const GameIcon = ({ gameId, size = 60, style, fallbackIcon }) => {
+const GameIcon = ({ gameId, size = 60, style, fallbackIcon, resizeMode = 'contain' }) => {
     const { COLORS } = useTheme();
 
     const useId = ALIASES[gameId] || gameId;
@@ -60,8 +60,8 @@ const GameIcon = ({ gameId, size = 60, style, fallbackIcon }) => {
         return (
             <Image
                 source={source}
-                style={[{ width: size, height: size, borderRadius: 12 }, style]}
-                resizeMode="contain"
+                style={[{ ...(size !== null && size !== undefined ? { width: size, height: size } : {}), borderRadius: 12 }, style]}
+                resizeMode={resizeMode}
             />
         );
     }

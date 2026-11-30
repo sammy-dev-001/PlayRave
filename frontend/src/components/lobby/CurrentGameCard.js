@@ -32,6 +32,13 @@ const GAME_NAMES = {
     'speed-categories': 'Speed Categories',
     'memory-match': 'Memory Match',
     'kings-cup': "King's Cup",
+    'draw-battle': 'Draw Battle',
+    'caption-this': 'Caption This',
+    'auction-bluff': 'Auction Bluff',
+    'guess-number': 'Guess the Number',
+    'checkers': 'Neon Checkers',
+    'connect-four': 'Connect Four',
+    'ludo': 'Neon Ludo',
 };
 
 const GAME_DESCRIPTIONS = {
@@ -57,6 +64,13 @@ const GAME_DESCRIPTIONS = {
     'speed-categories': 'Category word race.',
     'memory-match': 'Flip and find pairs.',
     'myth-or-fact': 'Fact or fiction?',
+    'draw-battle': 'Draw and guess!',
+    'caption-this': 'Caption funny photos.',
+    'auction-bluff': 'Bid and bluff your way to win.',
+    'guess-number': 'Crack the secret number.',
+    'checkers': 'Tournament checkers.',
+    'connect-four': 'Tournament connect four.',
+    'ludo': 'Classic 2-4 Player Board Game',
 };
 
 const CurrentGameCard = ({ gameId, isHost, onChangeGame }) => {

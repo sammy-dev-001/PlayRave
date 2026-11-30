@@ -1,9 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useCallback } from 'react';
-import { View } from 'react-native';
+import { View, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
+import { useFonts } from 'expo-font';
+import { Outfit_400Regular, Outfit_700Bold } from '@expo-google-fonts/outfit';
+import { Righteous_400Regular } from '@expo-google-fonts/righteous';
+import { Orbitron_400Regular, Orbitron_700Bold } from '@expo-google-fonts/orbitron';
 import SocketService from './src/services/socket';
 import AppNavigator from './src/navigation/AppNavigator';
 import OfflineIndicator from './src/components/OfflineIndicator';
@@ -21,14 +25,26 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 const AppContent = () => {
   const { isLoading } = useTheme();
+  const [fontsLoaded, fontError] = useFonts(
+    Platform.OS === 'web'
+      ? {}
+      : {
+          Outfit: Outfit_400Regular,
+          OutfitBold: Outfit_700Bold,
+          Righteous: Righteous_400Regular,
+          Orbitron: Orbitron_400Regular,
+          OrbitronBold: Orbitron_700Bold,
+        }
+  );
+  const fontsReady = Platform.OS === 'web' || fontsLoaded || Boolean(fontError);
 
   const onLayoutRootView = useCallback(async () => {
-    if (!isLoading) {
+    if (!isLoading && fontsReady) {
       await SplashScreen.hideAsync().catch(() => {});
     }
-  }, [isLoading]);
+  }, [isLoading, fontsReady]);
 
-  if (isLoading) {
+  if (isLoading || !fontsReady) {
     return null;
   }
 
