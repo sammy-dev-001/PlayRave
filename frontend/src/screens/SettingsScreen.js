@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Switch, TextInput, Alert } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, StyleSheet, TouchableOpacity, Switch, TextInput, Alert, Platform } from 'react-native';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import { useTheme } from '../context/ThemeContext';
@@ -9,6 +10,32 @@ import { useAuth } from '../context/AuthContext';
 const SettingsScreen = ({ navigation }) => {
     const { user, isGuest, updateUsername, logout } = useAuth();
     const [tempName, setTempName] = useState('');
+    const [checkingUpdate, setCheckingUpdate] = useState(false);
+
+    const handleCheckForUpdate = async () => {
+        if (Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) {
+            Alert.alert('Updates Unavailable', 'OTA updates only run in installed preview or production builds.');
+            return;
+        }
+        setCheckingUpdate(true);
+        try {
+            const { isAvailable } = await Updates.checkForUpdateAsync();
+            if (!isAvailable) {
+                Alert.alert('Up to Date', 'You are running the latest PlayRave update.');
+                return;
+            }
+            const result = await Updates.fetchUpdateAsync();
+            if (result?.isNew) {
+                await Updates.reloadAsync();
+            } else {
+                Alert.alert('Up to Date', 'No new bundle was downloaded.');
+            }
+        } catch (err) {
+            Alert.alert('Update Check Failed', err?.message || 'Could not reach the update server.');
+        } finally {
+            setCheckingUpdate(false);
+        }
+    };
 
     const {
         theme,
@@ -209,6 +236,39 @@ const SettingsScreen = ({ navigation }) => {
                     </View>
                 </View>
 
+                {/* App & Updates */}
+                <View style={styles.section}>
+                    <NeonText size={18} weight="bold" style={styles.sectionTitle}>
+                        📱 App & Updates
+                    </NeonText>
+                    <View style={styles.metaRow}>
+                        <NeonText size={13} color="#888">Version</NeonText>
+                        <NeonText size={13}>
+                            {Constants.expoConfig?.version || '1.0.1'} ({Updates.runtimeVersion || 'dev'})
+                        </NeonText>
+                    </View>
+                    <View style={styles.metaRow}>
+                        <NeonText size={13} color="#888">Channel / Bundle</NeonText>
+                        <NeonText size={13}>
+                            {Updates.channel || 'local'} • {Updates.updateId ? Updates.updateId.slice(0, 8) : 'embedded'}
+                        </NeonText>
+                    </View>
+                    {Platform.OS !== 'web' && (
+                        <TouchableOpacity
+                            style={[
+                                styles.updateButton,
+                                { borderColor: theme.colors.primary }
+                            ]}
+                            disabled={checkingUpdate}
+                            onPress={handleCheckForUpdate}
+                        >
+                            <NeonText size={14} weight="bold" color={theme.colors.primary}>
+                                {checkingUpdate ? 'Checking & Downloading...' : '⚡ Check for Updates'}
+                            </NeonText>
+                        </TouchableOpacity>
+                    )}
+                </View>
+
                 {/* Info */}
                 <View style={styles.infoSection}>
                     <NeonText size={12} color="#666" style={styles.infoText}>
@@ -305,6 +365,22 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         backgroundColor: 'rgba(255, 63, 164, 0.1)',
         marginTop: 10,
+    },
+    metaRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(255,255,255,0.06)',
+    },
+    updateButton: {
+        marginTop: 14,
+        paddingVertical: 12,
+        borderRadius: 10,
+        borderWidth: 1,
+        alignItems: 'center',
+        backgroundColor: 'rgba(0, 240, 255, 0.08)',
     },
 });
 

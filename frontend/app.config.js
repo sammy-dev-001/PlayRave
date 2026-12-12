@@ -58,7 +58,7 @@ module.exports = () => {
       updates: {
         enabled: true,
         url: "https://u.expo.dev/44ace18c-b235-4d04-a21a-1e73289de69f",
-        fallbackToCacheTimeout: 0,
+        fallbackToCacheTimeout: 3000,
         checkAutomatically: "ON_LOAD"
       },
       plugins: [
