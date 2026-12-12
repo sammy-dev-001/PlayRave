@@ -242,15 +242,21 @@ const SettingsScreen = ({ navigation }) => {
                         📱 App & Updates
                     </NeonText>
                     <View style={styles.metaRow}>
-                        <NeonText size={13} color="#888">Version</NeonText>
+                        <NeonText size={13} color="#888">Version / Runtime</NeonText>
                         <NeonText size={13}>
-                            {Constants.expoConfig?.version || '1.0.1'} ({Updates.runtimeVersion || 'dev'})
+                            {Constants.expoConfig?.version || '1.0.1'} (runtime {Updates.runtimeVersion || 'dev'})
                         </NeonText>
                     </View>
                     <View style={styles.metaRow}>
-                        <NeonText size={13} color="#888">Channel / Bundle</NeonText>
+                        <NeonText size={13} color="#888">Channel</NeonText>
                         <NeonText size={13}>
-                            {Updates.channel || 'local'} • {Updates.updateId ? Updates.updateId.slice(0, 8) : 'embedded'}
+                            {Updates.channel || 'local'} ({Updates.isEmbeddedLaunch ? 'Embedded APK' : 'OTA Live'})
+                        </NeonText>
+                    </View>
+                    <View style={styles.metaColumn}>
+                        <NeonText size={13} color="#888">Active Update ID</NeonText>
+                        <NeonText size={12} color={theme.colors.primary} selectable style={styles.updateIdText}>
+                            {Updates.updateId || 'Embedded build (no OTA applied yet)'}
                         </NeonText>
                     </View>
                     {Platform.OS !== 'web' && (
@@ -373,6 +379,15 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         borderBottomWidth: 1,
         borderBottomColor: 'rgba(255,255,255,0.06)',
+    },
+    metaColumn: {
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(255,255,255,0.06)',
+        gap: 4,
+    },
+    updateIdText: {
+        fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     },
     updateButton: {
         marginTop: 14,

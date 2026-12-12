@@ -85,7 +85,7 @@ export const OTAUpdateManager = ({ children }) => {
                             onPress={handleReload}
                         >
                             <NeonText size={13} weight="bold" color="#00F0FF">
-                                {reloading ? '⚡ Reloading update...' : '⚡ Update ready — Tap to apply'}
+                                {reloading ? '⚡ Restarting...' : '⚡ Update ready — Restart'}
                             </NeonText>
                         </TouchableOpacity>
                         <TouchableOpacity
