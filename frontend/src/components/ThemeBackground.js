@@ -1,7 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, ImageBackground, Animated, Platform, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
 import { useThemeVisuals } from '../context/ThemeContext';
+
+const parseRgba = (color) => {
+    const match = typeof color === 'string' && color.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (!match) return { rgb: color || '#38BDF8', alpha: 0.25 };
+    return {
+        rgb: `rgb(${match[1]}, ${match[2]}, ${match[3]})`,
+        alpha: match[4] !== undefined ? parseFloat(match[4]) : 1,
+    };
+};
 
 const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -65,7 +75,7 @@ const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
     const poolMultiplier = reduceTransparency ? 0.55 : 1;
     const maxDim = Math.max(screenWidth, 360);
 
-    const renderGlowPool = (color, anim, tx, ty, scaleRange, boxStyle) => {
+    const renderGlowPool = (id, color, anim, tx, ty, scaleRange, boxStyle) => {
         if (Platform.OS === 'web') {
             return (
                 <Animated.View
@@ -80,6 +90,7 @@ const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
                 />
             );
         }
+        const { rgb, alpha } = parseRgba(color);
         return (
             <Animated.View
                 style={[
@@ -87,14 +98,18 @@ const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
                     !reduceMotion && getTransform(anim, tx, ty, scaleRange),
                     boxStyle,
                 ]}
+                pointerEvents="none"
             >
-                <LinearGradient
-                    colors={['transparent', color, 'transparent']}
-                    locations={[0.05, 0.5, 0.95]}
-                    style={[StyleSheet.absoluteFill, { borderRadius: 9999 }]}
-                    start={{ x: 0.15, y: 0.15 }}
-                    end={{ x: 0.85, y: 0.85 }}
-                />
+                <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <Defs>
+                        <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%" fx="50%" fy="50%">
+                            <Stop offset="0%" stopColor={rgb} stopOpacity={alpha} />
+                            <Stop offset="42%" stopColor={rgb} stopOpacity={alpha * 0.4} />
+                            <Stop offset="70%" stopColor={rgb} stopOpacity={0} />
+                        </RadialGradient>
+                    </Defs>
+                    <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
+                </Svg>
             </Animated.View>
         );
     };
@@ -110,7 +125,7 @@ const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
             />
 
             {/* Soft luminous cyan pool (top-right) for natural optical refraction */}
-            {renderGlowPool(poolA, anim1, [-18, 18], [-14, 14], [1, 1.1], {
+            {renderGlowPool('lgPoolA', poolA, anim1, [-18, 18], [-14, 14], [1, 1.1], {
                 top: -screenHeight * 0.2,
                 right: -maxDim * 0.22,
                 width: maxDim * 1.15,
@@ -119,7 +134,7 @@ const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
             })}
 
             {/* Soft iris-violet depth pool (bottom-left) */}
-            {renderGlowPool(poolB, anim2, [16, -16], [16, -16], [1.06, 0.96], {
+            {renderGlowPool('lgPoolB', poolB, anim2, [16, -16], [16, -16], [1.06, 0.96], {
                 bottom: -screenHeight * 0.24,
                 left: -maxDim * 0.28,
                 width: maxDim * 1.25,
@@ -128,7 +143,7 @@ const LiquidGlassBackdrop = ({ theme, reduceMotion, reduceTransparency }) => {
             })}
 
             {/* Subtle warm rose horizon glow (center-right) */}
-            {renderGlowPool(poolC, anim3, [-14, 14], [18, -18], [0.98, 1.08], {
+            {renderGlowPool('lgPoolC', poolC, anim3, [-14, 14], [18, -18], [0.98, 1.08], {
                 top: screenHeight * 0.24,
                 left: screenWidth * 0.12,
                 width: maxDim * 0.9,

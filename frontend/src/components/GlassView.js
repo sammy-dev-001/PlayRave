@@ -147,6 +147,11 @@ const GlassView = ({
             : { boxShadow: '0 6px 20px rgba(0, 0, 0, 0.24)' },
     });
 
+    const androidUniformBorderColor =
+        (variant === 'primary' || variant === 'danger' || variant === 'success')
+            ? topRimColor
+            : spec.borderColor;
+
     return (
         <View
             style={[
@@ -155,6 +160,12 @@ const GlassView = ({
                 style,
                 platformShadow,
                 styles.glassReset,
+                // On Android Fabric, per-side RGBA border colors with borderRadius break rounded
+                // outlines; use a single uniform perimeter border so curves render crisply.
+                Platform.OS === 'android' && {
+                    borderWidth: 1,
+                    borderColor: androidUniformBorderColor,
+                },
                 Platform.OS === 'web' && blurAmount > 0 && {
                     backdropFilter: `blur(${blurAmount}px) saturate(175%)`,
                     WebkitBackdropFilter: `blur(${blurAmount}px) saturate(175%)`,
@@ -197,20 +208,22 @@ const GlassView = ({
                 pointerEvents="none"
             />
 
-            {/* ⑤ Curved hairline specular rim tracing the rounded corner perimeter */}
-            <View
-                style={[
-                    styles.specularRim,
-                    {
-                        borderRadius: radius,
-                        borderTopColor: topRimColor,
-                        borderLeftColor: spec.borderColor,
-                        borderRightColor: spec.bottomRimColor,
-                        borderBottomColor: spec.bottomRimColor,
-                    },
-                ]}
-                pointerEvents="none"
-            />
+            {/* ⑤ Curved hairline specular rim tracing the rounded corner perimeter (iOS & Web) */}
+            {Platform.OS !== 'android' && (
+                <View
+                    style={[
+                        styles.specularRim,
+                        {
+                            borderRadius: radius,
+                            borderTopColor: topRimColor,
+                            borderLeftColor: spec.borderColor,
+                            borderRightColor: spec.bottomRimColor,
+                            borderBottomColor: spec.bottomRimColor,
+                        },
+                    ]}
+                    pointerEvents="none"
+                />
+            )}
 
             {/* ⑥ Children sit directly in normal layout flow above all non-interactive glass layers */}
             {children}

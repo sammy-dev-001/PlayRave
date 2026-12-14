@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, Switch, TextInput, Alert, Platform } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import NeonContainer from '../components/NeonContainer';
@@ -7,6 +8,13 @@ import NeonText from '../components/NeonText';
 import GlassView from '../components/GlassView';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+
+const THEME_ICON_MAP = {
+    neon: 'flash-outline',
+    cyber: 'sunny-outline',
+    synthwave: 'disc-outline',
+    'liquid-glass': 'water-outline',
+};
 
 const SettingsScreen = ({ navigation }) => {
     const { user, isGuest, updateUsername, logout } = useAuth();
@@ -65,6 +73,8 @@ const SettingsScreen = ({ navigation }) => {
 
     const renderThemeOption = (themeOption) => {
         const isSelected = currentThemeId === themeOption.id;
+        const iconName = THEME_ICON_MAP[themeOption.id] || 'color-palette-outline';
+        const iconColor = isSelected ? theme.colors.primary : theme.colors.textPrimary;
 
         return (
             <TouchableOpacity
@@ -82,18 +92,22 @@ const SettingsScreen = ({ navigation }) => {
             >
                 <View
                     style={[
-                        styles.themePreview,
-                        { backgroundColor: themeOption.preview },
-                        themeOption.isGlass && {
-                            backgroundColor: 'rgba(56, 189, 248, 0.28)',
-                            borderWidth: 1.5,
-                            borderColor: 'rgba(255, 255, 255, 0.65)',
+                        styles.themeIconBadge,
+                        {
+                            backgroundColor: isSelected
+                                ? `${theme.colors.primary}22`
+                                : (isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.08)'),
+                            borderColor: isSelected
+                                ? `${theme.colors.primary}55`
+                                : (isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(255, 255, 255, 0.14)'),
                         },
                     ]}
-                />
-                <NeonText size={16}>{themeOption.emoji} {themeOption.name}</NeonText>
+                >
+                    <Ionicons name={iconName} size={18} color={iconColor} />
+                </View>
+                <NeonText size={16} style={styles.themeOptionLabel}>{themeOption.name}</NeonText>
                 {isSelected && (
-                    <NeonText size={12} color={theme.colors.primary}></NeonText>
+                    <Ionicons name="checkmark-circle" size={20} color={theme.colors.primary} />
                 )}
             </TouchableOpacity>
         );
@@ -146,7 +160,10 @@ const SettingsScreen = ({ navigation }) => {
                     radius={isGlass ? 20 : 16}
                     style={[styles.section, isLight && styles.lightSection]}
                 >
-                    <NeonText size={18} weight="bold" style={styles.sectionTitle}>👤 Profile</NeonText>
+                    <View style={styles.sectionHeaderRow}>
+                        <Ionicons name="person-outline" size={18} color={theme.colors.primary} />
+                        <NeonText size={18} weight="bold">Profile</NeonText>
+                    </View>
                     <View style={styles.settingSection}>
                         <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>Username</NeonText>
                         <TextInput
@@ -191,26 +208,31 @@ const SettingsScreen = ({ navigation }) => {
                                 ]);
                             }}
                         >
-                            <NeonText size={14} color={COLORS.hotPink}>⚠️ Reset Data</NeonText>
+                            <View style={styles.inlineIconRow}>
+                                <Ionicons name="warning-outline" size={16} color={COLORS.hotPink} />
+                                <NeonText size={14} color={COLORS.hotPink}>Reset Data</NeonText>
+                            </View>
                         </TouchableOpacity>
                     )}
                 </GlassView>
 
                 {/* Theme Section */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
-                    <NeonText size={18} weight="bold" style={styles.sectionTitle}>
-                        Theme
-                    </NeonText>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                    <View style={styles.sectionHeaderRow}>
+                        <Ionicons name="color-palette-outline" size={18} color={theme.colors.primary} />
+                        <NeonText size={18} weight="bold">Theme</NeonText>
+                    </View>
                     <View style={styles.themeGrid}>
                         {availableThemes.map(renderThemeOption)}
                     </View>
                 </GlassView>
 
                 {/* Game Timers Section */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
-                    <NeonText size={18} weight="bold" style={styles.sectionTitle}>
-                        ⏱️ Turn Timers
-                    </NeonText>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                    <View style={styles.sectionHeaderRow}>
+                        <Ionicons name="timer-outline" size={18} color={theme.colors.primary} />
+                        <NeonText size={18} weight="bold">Turn Timers</NeonText>
+                    </View>
 
                     {renderTimerSelector('scrabble', 'Scrabble Turn Timer')}
                     {renderTimerSelector('truthOrDare', 'Truth or Dare Timer')}
@@ -247,10 +269,11 @@ const SettingsScreen = ({ navigation }) => {
                 </GlassView>
 
                 {/* General Settings */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
-                    <NeonText size={18} weight="bold" style={styles.sectionTitle}>
-                        ⚙️ General
-                    </NeonText>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                    <View style={styles.sectionHeaderRow}>
+                        <Ionicons name="settings-outline" size={18} color={theme.colors.primary} />
+                        <NeonText size={18} weight="bold">General</NeonText>
+                    </View>
 
                     <View style={styles.toggleRow}>
                         <NeonText size={14}>Sound Effects</NeonText>
@@ -274,10 +297,11 @@ const SettingsScreen = ({ navigation }) => {
                 </GlassView>
 
                 {/* App & Updates */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
-                    <NeonText size={18} weight="bold" style={styles.sectionTitle}>
-                        📱 App & Updates
-                    </NeonText>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                    <View style={styles.sectionHeaderRow}>
+                        <Ionicons name="phone-portrait-outline" size={18} color={theme.colors.primary} />
+                        <NeonText size={18} weight="bold">App & Updates</NeonText>
+                    </View>
                     <View style={styles.metaRow}>
                         <NeonText size={13} color={mutedLabelColor}>Version / Runtime</NeonText>
                         <NeonText size={13}>
@@ -305,9 +329,12 @@ const SettingsScreen = ({ navigation }) => {
                             disabled={checkingUpdate}
                             onPress={handleCheckForUpdate}
                         >
-                            <NeonText size={14} weight="bold" color={theme.colors.primary}>
-                                {checkingUpdate ? 'Checking & Downloading...' : '⚡ Check for Updates'}
-                            </NeonText>
+                            <View style={styles.inlineIconRow}>
+                                <Ionicons name="cloud-download-outline" size={16} color={theme.colors.primary} />
+                                <NeonText size={14} weight="bold" color={theme.colors.primary}>
+                                    {checkingUpdate ? 'Checking & Downloading...' : 'Check for Updates'}
+                                </NeonText>
+                            </View>
                         </TouchableOpacity>
                     )}
                 </GlassView>
@@ -343,8 +370,17 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: 'rgba(15, 23, 42, 0.08)',
     },
-    sectionTitle: {
+    sectionHeaderRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
         marginBottom: 15,
+    },
+    inlineIconRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
     },
     themeGrid: {
         gap: 10,
@@ -352,15 +388,22 @@ const styles = StyleSheet.create({
     themeOption: {
         flexDirection: 'row',
         alignItems: 'center',
-        padding: 15,
+        paddingVertical: 13,
+        paddingHorizontal: 14,
         borderRadius: 12,
-        borderWidth: 2,
-        gap: 15,
+        borderWidth: 1.5,
+        gap: 12,
     },
-    themePreview: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+    themeIconBadge: {
+        width: 34,
+        height: 34,
+        borderRadius: 10,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    themeOptionLabel: {
+        flex: 1,
     },
     settingSection: {
         marginBottom: 15,
