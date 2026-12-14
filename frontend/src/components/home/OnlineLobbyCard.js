@@ -5,17 +5,19 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import NeonText from '../NeonText';
-import { useTheme } from '../../context/ThemeContext';
+import { useThemeVisuals } from '../../context/ThemeContext';
 import HapticService from '../../services/HapticService';
 import SoundService from '../../services/SoundService';
 import GlassView from '../GlassView';
 
 const GradientButton = ({ title, subtitle, onPress, disabled }) => {
-    const { COLORS, theme } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.97,
             useNativeDriver: Platform.OS !== 'web',
@@ -24,6 +26,7 @@ const GradientButton = ({ title, subtitle, onPress, disabled }) => {
     };
 
     const handlePressOut = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
             useNativeDriver: Platform.OS !== 'web',
@@ -43,20 +46,24 @@ const GradientButton = ({ title, subtitle, onPress, disabled }) => {
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            activeOpacity={1}
+            activeOpacity={reduceMotion ? 0.85 : 1}
             disabled={disabled}
         >
-            <Animated.View style={[styles.gradientBtnOuter, { transform: [{ scale: scaleAnim }] }, theme?.isGlass && { elevation: 0, shadowOpacity: 0 }]}>
+            <Animated.View style={[styles.gradientBtnOuter, !reduceMotion && { transform: [{ scale: scaleAnim }] }, isGlass && { elevation: 0, shadowOpacity: 0 }]}>
                 <LinearGradient
-                    colors={theme?.isGlass ? ['rgba(0, 212, 170, 0.4)', 'rgba(0, 180, 216, 0.4)', 'rgba(0, 150, 199, 0.4)'] : ['#00D4AA', '#00B4D8', '#0096C7']}
+                    colors={
+                        isGlass
+                            ? ['rgba(56, 189, 248, 0.92)', 'rgba(14, 165, 233, 0.88)', 'rgba(99, 102, 241, 0.86)']
+                            : ['#00D4AA', '#00B4D8', '#0096C7']
+                    }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.gradientBtn}
                 >
-                    <NeonText size={18} weight="bold" color={COLORS.white}>
+                    <NeonText size={18} weight="bold" color={isGlass ? '#FFFFFF' : COLORS.white}>
                         {title}
                     </NeonText>
-                    <NeonText size={11} color="rgba(255,255,255,0.7)" style={styles.btnSubtitle}>
+                    <NeonText size={11} color={isGlass ? 'rgba(248, 250, 252, 0.88)' : 'rgba(255,255,255,0.7)'} style={styles.btnSubtitle}>
                         {subtitle}
                     </NeonText>
                 </LinearGradient>
@@ -66,11 +73,14 @@ const GradientButton = ({ title, subtitle, onPress, disabled }) => {
 };
 
 const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.97,
             useNativeDriver: Platform.OS !== 'web',
@@ -79,6 +89,7 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
     };
 
     const handlePressOut = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
             useNativeDriver: Platform.OS !== 'web',
@@ -98,14 +109,14 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            activeOpacity={1}
+            activeOpacity={reduceMotion ? 0.85 : 1}
             disabled={disabled}
         >
-            <Animated.View style={[styles.outlineBtn, { transform: [{ scale: scaleAnim }] }]}>
+            <Animated.View style={[styles.outlineBtn, !reduceMotion && { transform: [{ scale: scaleAnim }] }]}>
                 <NeonText size={18} weight="bold" color={COLORS.white}>
                     {title}
                 </NeonText>
-                <NeonText size={11} color="#6B7280" style={styles.btnSubtitle}>
+                <NeonText size={11} color={(isGlass || isLight) ? COLORS.textMuted : '#6B7280'} style={styles.btnSubtitle}>
                     {subtitle}
                 </NeonText>
             </Animated.View>
@@ -114,55 +125,64 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
 };
 
 const OnlineLobbyCard = ({ onHostPress, onJoinPress, disabled }) => {
-    const { COLORS, theme } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     return (
-        <GlassView style={[styles.card, theme?.isGlass && { backgroundColor: 'transparent', borderWidth: 0 }]}>
-            {/* Header */}
-            <View style={styles.headerRow}>
-                <NeonText
-                    size={13}
-                    weight="bold"
-                    color={COLORS.neonCyan}
-                    style={styles.headerLabel}
-                >
-                    ONLINE LOBBY
-                </NeonText>
-                <NeonText size={16} color={COLORS.neonCyan}>⚡</NeonText>
-            </View>
+        <View style={styles.outerWrap}>
+            <GlassView material="content" radius={isGlass ? 24 : 16} style={styles.card}>
+                {/* Header */}
+                <View style={styles.headerRow}>
+                    <NeonText
+                        size={13}
+                        weight="bold"
+                        color={COLORS.neonCyan}
+                        style={styles.headerLabel}
+                    >
+                        ONLINE LOBBY
+                    </NeonText>
+                    <NeonText size={16} color={COLORS.neonCyan}>⚡</NeonText>
+                </View>
 
-            {/* HOST PARTY Button */}
-            <GradientButton
-                title="HOST PARTY"
-                subtitle="CREATE NEW SESSION"
-                onPress={onHostPress}
-                disabled={disabled}
-            />
+                {/* HOST PARTY Button */}
+                <GradientButton
+                    title="HOST PARTY"
+                    subtitle="CREATE NEW SESSION"
+                    onPress={onHostPress}
+                    disabled={disabled}
+                />
 
-            {/* JOIN PARTY Button */}
-            <OutlineButton
-                title="JOIN PARTY"
-                subtitle="ENTER ACCESS CODE"
-                onPress={onJoinPress}
-                disabled={disabled}
-            />
-        </GlassView>
+                {/* JOIN PARTY Button */}
+                <OutlineButton
+                    title="JOIN PARTY"
+                    subtitle="ENTER ACCESS CODE"
+                    onPress={onJoinPress}
+                    disabled={disabled}
+                />
+            </GlassView>
+        </View>
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
+    outerWrap: {
+        paddingHorizontal: 20,
+        maxWidth: 720,
+        width: '100%',
+        alignSelf: 'center',
+    },
     card: {
-        backgroundColor: 'rgba(17, 24, 39, 0.8)',
-        borderRadius: 16,
+        backgroundColor: isLight ? '#FFFFFF' : 'rgba(17, 24, 39, 0.8)',
+        borderRadius: isGlass ? 24 : 16,
         borderWidth: 1,
-        borderColor: 'rgba(0, 248, 255, 0.2)',
+        borderColor: isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(0, 248, 255, 0.2)',
         padding: 20,
-        marginHorizontal: 20,
         shadowColor: COLORS.neonCyan,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.15,
+        shadowOpacity: isLight ? 0.08 : 0.15,
         shadowRadius: 16,
-        elevation: 4,
+        elevation: isLight ? 2 : 4,
     },
     headerRow: {
         flexDirection: 'row',
@@ -174,7 +194,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         letterSpacing: 2,
     },
     gradientBtnOuter: {
-        borderRadius: 12,
+        borderRadius: isGlass ? 16 : 12,
         marginBottom: 12,
         shadowColor: '#00D4AA',
         shadowOffset: { width: 0, height: 0 },
@@ -183,16 +203,18 @@ const getStyles = (COLORS) => StyleSheet.create({
         elevation: 6,
     },
     gradientBtn: {
-        borderRadius: 12,
+        borderRadius: isGlass ? 16 : 12,
         paddingVertical: 16,
         alignItems: 'center',
         justifyContent: 'center',
+        borderWidth: isGlass ? 1 : 0,
+        borderColor: isGlass ? 'rgba(255, 255, 255, 0.28)' : 'transparent',
     },
     outlineBtn: {
-        borderRadius: 12,
-        borderWidth: 1.5,
-        borderColor: 'rgba(0, 248, 255, 0.3)',
-        backgroundColor: 'rgba(255, 255, 255, 0.03)',
+        borderRadius: isGlass ? 16 : 12,
+        borderWidth: isGlass ? 1 : 1.5,
+        borderColor: isGlass ? 'rgba(255, 255, 255, 0.22)' : (isLight ? 'rgba(2, 132, 199, 0.35)' : 'rgba(0, 248, 255, 0.3)'),
+        backgroundColor: isGlass ? 'rgba(255, 255, 255, 0.08)' : (isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.03)'),
         paddingVertical: 16,
         alignItems: 'center',
         justifyContent: 'center',

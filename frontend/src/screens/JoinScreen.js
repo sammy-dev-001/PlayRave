@@ -20,14 +20,15 @@ import SocketService from '../services/socket';
 import ErrorService from '../services/ErrorService';
 import HapticService from '../services/HapticService';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import { navigateToGame } from '../utils/gameNavigation';
 import { STORAGE_KEYS } from '../constants/storage';
 import GlassView from '../components/GlassView';
 
 const JoinScreen = ({ navigation, route }) => {
-    const { COLORS, theme } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const { user } = useAuth();
     const [name, setName] = useState(route.params?.playerName || '');
     const [code, setCode] = useState(route.params?.roomCode || '');
@@ -41,6 +42,10 @@ const JoinScreen = ({ navigation, route }) => {
     const pulseLoopRef = useRef(null);
 
     useEffect(() => {
+        if (reduceMotion) {
+            pulseAnim.setValue(1);
+            return undefined;
+        }
         pulseLoopRef.current = Animated.loop(
             Animated.sequence([
                 Animated.timing(pulseAnim, {
@@ -58,13 +63,12 @@ const JoinScreen = ({ navigation, route }) => {
         pulseLoopRef.current.start();
 
         return () => {
-            // Stop animation on unmount to prevent updates on unmounted component
             if (pulseLoopRef.current) {
                 pulseLoopRef.current.stop();
                 pulseLoopRef.current = null;
             }
         };
-    }, []);
+    }, [reduceMotion, pulseAnim]);
 
     useEffect(() => {
         if (route.params?.isRejoining && name && code) {
@@ -203,9 +207,17 @@ const JoinScreen = ({ navigation, route }) => {
             <SafeAreaView style={styles.safeArea}>
                 {/* Header — same pattern as LobbyScreen */}
                 <View style={styles.header}>
-                    <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-                        <Ionicons name="chevron-back" size={24} color={COLORS.white} />
-                    </TouchableOpacity>
+                    {isGlass ? (
+                        <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.75}>
+                            <GlassView material="navigation" radius={20} style={styles.backBtn}>
+                                <Ionicons name="chevron-back" size={22} color={COLORS.white} />
+                            </GlassView>
+                        </TouchableOpacity>
+                    ) : (
+                        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+                            <Ionicons name="chevron-back" size={24} color={COLORS.white} />
+                        </TouchableOpacity>
+                    )}
                     <MuteButton style={styles.muteOverride} />
                 </View>
 
@@ -223,7 +235,7 @@ const JoinScreen = ({ navigation, route }) => {
                         </View>
 
                         {/* Main Card */}
-                        <GlassView style={[styles.card, theme?.isGlass && { backgroundColor: 'transparent', borderWidth: 0 }]}>
+                        <GlassView material="content" radius={24} style={styles.card}>
                             {/* Input: Your Name */}
                             <View style={styles.inputGroup}>
                                 <NeonText size={12} weight="bold" color={COLORS.neonCyan} style={styles.label}>
@@ -293,14 +305,14 @@ const JoinScreen = ({ navigation, route }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     screen: {
         flex: 1,
         ...Platform.select({
             web: { height: '100%', minHeight: 0, maxHeight: '100%' },
             default: { flex: 1 },
         }),
-        backgroundColor: '#05050A',
+        backgroundColor: isGlass ? 'transparent' : '#05050A',
     },
     safeArea: {
         flex: 1,
@@ -349,14 +361,14 @@ const getStyles = (COLORS) => StyleSheet.create({
     titleUnderline: {
         width: 60,
         height: 4,
-        backgroundColor: '#00E5FF',
+        backgroundColor: isGlass ? COLORS.neonCyan : '#00E5FF',
         marginTop: 12,
         borderRadius: 2,
-        shadowColor: '#00E5FF',
+        shadowColor: isGlass ? COLORS.neonCyan : '#00E5FF',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.8,
+        shadowOpacity: isGlass ? 0 : 0.8,
         shadowRadius: 6,
-        elevation: 4,
+        elevation: isGlass ? 0 : 4,
     },
     card: {
         width: '100%',
@@ -378,12 +390,12 @@ const getStyles = (COLORS) => StyleSheet.create({
     inputWrapper: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.06)',
-        borderRadius: 14,
+        backgroundColor: isGlass ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.06)',
+        borderRadius: isGlass ? 16 : 14,
         height: 58,
         paddingHorizontal: 15,
         borderWidth: 1,
-        borderColor: COLORS.surfaceLight,
+        borderColor: isGlass ? COLORS.borderDefault : COLORS.surfaceLight,
     },
     iconBox: {
         width: 30,
@@ -404,15 +416,15 @@ const getStyles = (COLORS) => StyleSheet.create({
         marginTop: 15,
         height: 60,
         width: '100%',
-        borderRadius: 14,
-        backgroundColor: '#00E5FF',
+        borderRadius: isGlass ? 16 : 14,
+        backgroundColor: isGlass ? COLORS.neonCyan : '#00E5FF',
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: '#00E5FF',
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.9,
+        shadowOpacity: isGlass ? 0 : 0.9,
         shadowRadius: 15,
-        elevation: 10,
+        elevation: isGlass ? 0 : 10,
     },
     footerSection: {
         marginTop: 50,

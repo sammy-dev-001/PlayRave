@@ -1,11 +1,13 @@
 import React, { useMemo } from 'react';
 import { View, StyleSheet, ActivityIndicator, Modal } from 'react-native';
 import NeonText from './NeonText';
-import { useTheme } from '../context/ThemeContext';
+import GlassView from './GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
 
 const LoadingOverlay = ({ visible = false, message = 'Loading...' }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     if (!visible) return null;
 
     return (
@@ -15,30 +17,30 @@ const LoadingOverlay = ({ visible = false, message = 'Loading...' }) => {
             animationType="fade"
         >
             <View style={styles.overlay}>
-                <View style={styles.container}>
+                <GlassView material="sheet" radius={isGlass ? 20 : 15} style={styles.container}>
                     <ActivityIndicator size="large" color={COLORS.neonCyan} />
                     {message && (
                         <NeonText size={16} style={styles.message}>
                             {message}
                         </NeonText>
                     )}
-                </View>
+                </GlassView>
             </View>
         </Modal>
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: COLORS.overlayDarker,
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.72)' : COLORS.overlayDarker,
         justifyContent: 'center',
         alignItems: 'center',
     },
     container: {
         backgroundColor: 'rgba(20, 30, 40, 0.95)',
         padding: 30,
-        borderRadius: 15,
+        borderRadius: isGlass ? 20 : 15,
         borderWidth: 2,
         borderColor: COLORS.neonCyan,
         alignItems: 'center',

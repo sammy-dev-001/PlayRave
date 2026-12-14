@@ -1,18 +1,25 @@
 import React, { useMemo, memo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import NeonText from '../NeonText';
-import { useTheme } from '../../context/ThemeContext';
+import GlassView from '../GlassView';
+import { useThemeVisuals } from '../../context/ThemeContext';
 
 const PlayerRow = ({ player, isMe, isHost, canKick, onKick }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const isBase64Image =
         player.avatar &&
         typeof player.avatar === 'string' &&
         player.avatar.startsWith('data:image');
 
     return (
-        <View style={[styles.playerRow, isMe && styles.playerRowHighlight]}>
+        <GlassView
+            material="content"
+            variant={isMe && isGlass ? 'tinted' : 'default'}
+            radius={isGlass ? 16 : 12}
+            style={[styles.playerRow, !isGlass && isMe && styles.playerRowHighlight]}
+        >
             {/* Avatar */}
             <View style={styles.avatarCircle}>
                 {isBase64Image ? (
@@ -31,7 +38,7 @@ const PlayerRow = ({ player, isMe, isHost, canKick, onKick }) => {
                         {player.name}
                     </NeonText>
                     {isMe && (
-                        <NeonText size={13} color="#6B7280"> (You)</NeonText>
+                        <NeonText size={13} color={isGlass ? COLORS.textMuted : '#6B7280'}> (You)</NeonText>
                     )}
                 </View>
                 {player.isHost && (
@@ -60,13 +67,14 @@ const PlayerRow = ({ player, isMe, isHost, canKick, onKick }) => {
                     <NeonText size={11} color={COLORS.hotPink}>KICK</NeonText>
                 </TouchableOpacity>
             )}
-        </View>
+        </GlassView>
     );
 };
 
 const PlayerList = ({ players, currentPlayerId, isHost, maxPlayers = 8, onKick }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const count = players?.length || 0;
 
     return (
@@ -74,13 +82,13 @@ const PlayerList = ({ players, currentPlayerId, isHost, maxPlayers = 8, onKick }
             {/* Header */}
             <View style={styles.headerRow}>
                 <View style={styles.headerLeft}>
-                    <NeonText size={12} color="#6B7280" style={styles.dots}>⠿</NeonText>
+                    <NeonText size={12} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.dots}>⠿</NeonText>
                     <NeonText size={12} weight="bold" color={COLORS.neonCyan} style={styles.headerLabel}>
                         PLAYERS IN LOBBY ({count}/{maxPlayers})
                     </NeonText>
                 </View>
                 <TouchableOpacity>
-                    <NeonText size={16} color="#6B7280">⚙</NeonText>
+                    <NeonText size={16} color={isGlass ? COLORS.textMuted : '#6B7280'}>⚙</NeonText>
                 </TouchableOpacity>
             </View>
 
@@ -103,7 +111,7 @@ const PlayerList = ({ players, currentPlayerId, isHost, maxPlayers = 8, onKick }
             {/* Empty state */}
             {count <= 1 && (
                 <View style={styles.emptyState}>
-                    <NeonText size={14} color="#4B5563" style={styles.emptyText}>
+                    <NeonText size={14} color={isGlass ? COLORS.textMuted : '#4B5563'} style={styles.emptyText}>
                         Waiting for friends to join...
                     </NeonText>
                 </View>
@@ -112,7 +120,7 @@ const PlayerList = ({ players, currentPlayerId, isHost, maxPlayers = 8, onKick }
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     container: {
         paddingHorizontal: 20,
         marginBottom: 16,
@@ -138,7 +146,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(17, 24, 39, 0.6)',
-        borderRadius: 12,
+        borderRadius: isGlass ? 16 : 12,
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.08)',
         paddingVertical: 14,
@@ -188,7 +196,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 5,
         backgroundColor: 'rgba(255, 63, 164, 0.15)',
-        borderRadius: 10,
+        borderRadius: isGlass ? 999 : 10,
         borderWidth: 1,
         borderColor: COLORS.hotPink,
     },

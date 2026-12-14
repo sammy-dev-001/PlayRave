@@ -6,7 +6,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from './NeonText';
-import { useTheme } from '../context/ThemeContext';
+import GlassView from './GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
 import VoiceService from '../services/VoiceService';
 
 // ─── Permission state helpers ────────────────────────────────────────────────
@@ -90,8 +91,9 @@ function getPermissionInstructions() {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 const VoiceToggle = ({ roomId, style }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
 
     const [isMuted, setIsMuted]           = useState(false);
     const [isAvailable, setIsAvailable]   = useState(false);
@@ -211,7 +213,7 @@ const VoiceToggle = ({ roomId, style }) => {
                     onRequestClose={() => setShowGuide(false)}
                 >
                     <View style={styles.modalOverlay}>
-                        <View style={styles.modalCard}>
+                        <GlassView material="sheet" variant="danger" radius={22} style={styles.modalCard}>
                             <NeonText size={28} style={styles.modalIcon}>🎤</NeonText>
                             <NeonText size={18} weight="bold" color={COLORS.hotPink} style={styles.modalTitle}>
                                 Mic Access Blocked
@@ -245,7 +247,7 @@ const VoiceToggle = ({ roomId, style }) => {
                                 onPress={handleRetryAfterSettings}
                                 activeOpacity={0.8}
                             >
-                                <NeonText size={14} weight="bold" color={COLORS.deepNightBlack}>
+                                <NeonText size={14} weight="bold" color={COLORS.onAccent}>
                                     ✅ I Allowed It — Connect Mic
                                 </NeonText>
                             </TouchableOpacity>
@@ -260,7 +262,7 @@ const VoiceToggle = ({ roomId, style }) => {
                                     Maybe later
                                 </NeonText>
                             </TouchableOpacity>
-                        </View>
+                        </GlassView>
                     </View>
                 </Modal>
             </>
@@ -294,15 +296,15 @@ const VoiceToggle = ({ roomId, style }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     container: {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         paddingVertical: 8,
         paddingHorizontal: 12,
-        borderRadius: 12,
-        borderWidth: 2,
+        borderRadius: isGlass ? 999 : 12,
+        borderWidth: isGlass ? 1 : 2,
         minWidth: 60,
     },
     active: {
@@ -326,14 +328,14 @@ const getStyles = (COLORS) => StyleSheet.create({
     // ── Modal ─────────────────────────────────────────────────────────
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.75)',
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.72)' : 'rgba(0,0,0,0.75)',
         justifyContent: 'center',
         alignItems: 'center',
         padding: 24,
     },
     modalCard: {
         backgroundColor: '#0E0E1A',
-        borderRadius: 20,
+        borderRadius: isGlass ? 22 : 20,
         borderWidth: 1,
         borderColor: 'rgba(255,68,68,0.3)',
         padding: 28,
@@ -341,9 +343,9 @@ const getStyles = (COLORS) => StyleSheet.create({
         maxWidth: 400,
         alignItems: 'center',
         shadowColor: '#ff4444',
-        shadowOpacity: 0.25,
+        shadowOpacity: isGlass ? 0 : 0.25,
         shadowRadius: 24,
-        elevation: 16,
+        elevation: isGlass ? 0 : 16,
     },
     modalIcon: {
         marginBottom: 8,

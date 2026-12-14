@@ -117,49 +117,97 @@ export const THEME_PRESETS = {
         id: 'liquid-glass',
         name: 'Liquid Glass',
         emoji: '🫧',
-        // Use the neon background so glass panels pop against the colourful gradient
-        backgroundImage: require('../../assets/images/neon_background.png'),
+        backgroundImage: null,
         isGlass: true,
+        canvasTransparent: true,
         glassTint: 'dark',
-        blurIntensity: 1,
+        materials: {
+            navigation: {
+                blurIntensity: { ios: 42, android: 24, web: 22 },
+                fill: 'rgba(15, 22, 40, 0.58)',
+                tintedFill: 'rgba(56, 189, 248, 0.16)',
+                borderColor: 'rgba(255, 255, 255, 0.24)',
+                topRimColor: 'rgba(255, 255, 255, 0.42)',
+                bottomRimColor: 'rgba(255, 255, 255, 0.08)',
+                sheenColors: ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.03)', 'rgba(255,255,255,0.00)'],
+                liveBlurOnAndroid: true,
+            },
+            control: {
+                blurIntensity: { ios: 36, android: 20, web: 18 },
+                fill: 'rgba(20, 29, 52, 0.56)',
+                tintedFill: 'rgba(56, 189, 248, 0.22)',
+                borderColor: 'rgba(255, 255, 255, 0.26)',
+                topRimColor: 'rgba(255, 255, 255, 0.46)',
+                bottomRimColor: 'rgba(255, 255, 255, 0.10)',
+                sheenColors: ['rgba(255,255,255,0.20)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.00)'],
+                liveBlurOnAndroid: false,
+            },
+            content: {
+                blurIntensity: { ios: 28, android: 0, web: 16 },
+                fill: 'rgba(13, 19, 36, 0.72)',
+                tintedFill: 'rgba(56, 189, 248, 0.12)',
+                borderColor: 'rgba(255, 255, 255, 0.16)',
+                topRimColor: 'rgba(255, 255, 255, 0.28)',
+                bottomRimColor: 'rgba(255, 255, 255, 0.06)',
+                sheenColors: ['rgba(255,255,255,0.10)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.00)'],
+                liveBlurOnAndroid: false,
+            },
+            sheet: {
+                blurIntensity: { ios: 50, android: 28, web: 28 },
+                fill: 'rgba(12, 18, 34, 0.68)',
+                tintedFill: 'rgba(56, 189, 248, 0.14)',
+                borderColor: 'rgba(255, 255, 255, 0.24)',
+                topRimColor: 'rgba(255, 255, 255, 0.40)',
+                bottomRimColor: 'rgba(255, 255, 255, 0.08)',
+                sheenColors: ['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.03)', 'rgba(255,255,255,0.00)'],
+                liveBlurOnAndroid: true,
+            },
+            reducedTransparency: {
+                fill: '#12192B',
+                elevatedFill: '#172038',
+                controlFill: '#1B2642',
+                borderColor: 'rgba(255, 255, 255, 0.34)',
+                topRimColor: 'rgba(255, 255, 255, 0.45)',
+            },
+        },
         colors: {
-            // Accent colours — translucent gel versions of the iOS/PlayRave palette
-            primary: '#00C2FF',         // Cyan gel (Host Party button)
-            secondary: '#A78BFA',       // Soft violet
-            accent: '#FF2D55',          // Hot pink
-            tertiary: '#34C759',        // iOS Green
+            primary: '#38BDF8',         // Luminous glacial cyan
+            secondary: '#A78BFA',       // Soft iris violet
+            accent: '#FF4D79',          // Vivid rose
+            tertiary: '#34D399',        // Mint emerald
 
-            // Background — the image provides the gradient; no solid fill
-            background: 'transparent',
-            backgroundSecondary: 'transparent',
+            background: '#070B16',
+            backgroundSecondary: '#0E1528',
+            backdropGradient: ['#060914', '#0B1328', '#111630', '#070B16'],
+            auroraColors: [
+                'rgba(56, 189, 248, 0.28)',
+                'rgba(167, 139, 250, 0.24)',
+                'rgba(255, 77, 121, 0.16)',
+            ],
 
-            // Surfaces — FULLY transparent so only blur + border are visible
-            surface: 'rgba(255,255,255,0.08)',
-            surfaceLight: 'rgba(255,255,255,0.04)',
-            surfaceDark: 'rgba(255,255,255,0.12)',
+            surface: 'rgba(13, 19, 36, 0.72)',
+            surfaceLight: 'rgba(255, 255, 255, 0.09)',
+            surfaceDark: 'rgba(7, 11, 22, 0.82)',
 
-            // Overlays
-            overlayLight: 'rgba(255,255,255,0.15)',
-            overlayDark: 'rgba(0,0,0,0.08)',
-            overlayDarker: 'rgba(0,0,0,0.18)',
+            overlayLight: 'rgba(255, 255, 255, 0.14)',
+            overlayDark: 'rgba(10, 15, 28, 0.68)',
+            overlayDarker: 'rgba(5, 8, 18, 0.84)',
 
-            // Text — white pops on the dark-ish neon background
-            textPrimary: '#FFFFFF',
-            textSecondary: 'rgba(255,255,255,0.85)',
-            textMuted: 'rgba(255,255,255,0.55)',
-            textDarkMuted: 'rgba(255,255,255,0.35)',
+            textPrimary: '#F8FAFC',
+            textSecondary: 'rgba(241, 245, 249, 0.84)',
+            textMuted: 'rgba(203, 213, 225, 0.72)',
+            textDarkMuted: 'rgba(148, 163, 184, 0.62)',
 
-            // Borders — bright white edge catches the light like real glass
-            borderDefault: 'rgba(255,255,255,0.55)',
-            borderLight: 'rgba(255,255,255,0.80)',
+            borderDefault: 'rgba(255, 255, 255, 0.20)',
+            borderLight: 'rgba(255, 255, 255, 0.34)',
+            onAccent: '#06101C',
 
-            // Specular / sheen — used by GlassView highlight layer
-            glassHighlight: 'rgba(255,255,255,0.70)',
-            glassSheen: 'rgba(255,255,255,0.18)',
+            glassHighlight: 'rgba(255, 255, 255, 0.42)',
+            glassSheen: 'rgba(255, 255, 255, 0.14)',
 
-            success: '#34C759',
-            error: '#FF3B30',
-            warning: '#FFCC00',
+            success: '#34D399',
+            error: '#FF4D79',
+            warning: '#FBBF24',
         }
     }
 };
@@ -188,6 +236,7 @@ export const getLegacyColors = (theme) => ({
     cancelRed: theme.colors.error,
     // New Semantic Tokens
     background: theme.colors.background,
+    onAccent: theme.colors.onAccent || '#05050A',
     surface: theme.colors.surface,
     surfaceLight: theme.colors.surfaceLight,
     surfaceDark: theme.colors.surfaceDark,

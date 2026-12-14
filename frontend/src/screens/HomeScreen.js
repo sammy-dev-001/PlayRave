@@ -20,9 +20,10 @@ import CoinFlipModal from '../components/CoinFlipModal';
 import GiveawayWheelModal from '../components/GiveawayWheelModal';
 import LivePollModal from '../components/LivePollModal';
 import NeonText from '../components/NeonText';
+import GlassView from '../components/GlassView';
 import SocketService from '../services/socket';
 import SoundService from '../services/SoundService';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import { getRandomAvatar, getRandomColor } from '../data/avatars';
 import { useAuth } from '../context/AuthContext';
 import { useGame } from '../context/GameContext';
@@ -78,8 +79,10 @@ function checkRoomExists(roomId) {
 }
 
 const HomeScreen = ({ navigation }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const { user, isAuthenticated, isGuest, updateUsername, isLoading: isAuthLoading } = useAuth();
     const { setPlayer } = useGame();
     const [name, setName] = useState('');
@@ -340,7 +343,7 @@ const HomeScreen = ({ navigation }) => {
 
                 {/* ── Active Match In-App Rejoin Banner ── */}
                 {rejoinSession && (
-                    <View style={styles.rejoinBanner}>
+                    <GlassView material="content" variant="primary" radius={18} style={styles.rejoinBanner}>
                         <View style={styles.rejoinBannerPulseDot} />
                         <View style={styles.rejoinBannerInfo}>
                             <NeonText style={styles.rejoinBannerEyebrow}>ACTIVE MATCH IN PROGRESS</NeonText>
@@ -362,7 +365,7 @@ const HomeScreen = ({ navigation }) => {
                         >
                             <Ionicons name="close" size={18} color={COLORS.textMuted} />
                         </TouchableOpacity>
-                    </View>
+                    </GlassView>
                 )}
 
                 {/* Online Lobby Card */}
@@ -411,7 +414,7 @@ const HomeScreen = ({ navigation }) => {
                 onRequestClose={handleDismissRejoin}
             >
                 <View style={styles.rejoinOverlay}>
-                    <View style={styles.rejoinCard}>
+                    <GlassView material="sheet" radius={24} style={styles.rejoinCard}>
                         {/* Lightning bolt accent */}
                         <View style={styles.rejoinBadge}>
                             <NeonText size={32}>⚡</NeonText>
@@ -451,7 +454,7 @@ const HomeScreen = ({ navigation }) => {
                             onPress={handleRejoin}
                             activeOpacity={0.85}
                         >
-                            <NeonText size={15} weight="bold" color={COLORS.deepNightBlack}>
+                            <NeonText size={15} weight="bold" color={COLORS.onAccent}>
                                 ▶  REJOIN
                             </NeonText>
                         </TouchableOpacity>
@@ -466,7 +469,7 @@ const HomeScreen = ({ navigation }) => {
                                 DISMISS
                             </NeonText>
                         </TouchableOpacity>
-                    </View>
+                    </GlassView>
                 </View>
             </Modal>
             
@@ -478,7 +481,7 @@ const HomeScreen = ({ navigation }) => {
                 onRequestClose={() => setShowNameError(false)}
             >
                 <View style={styles.modalOverlay}>
-                    <View style={styles.modalContent}>
+                    <GlassView material="sheet" variant="danger" radius={20} style={styles.modalContent}>
                         <NeonText size={20} weight="bold" color={COLORS.hotPink} glow>
                             ENTER NAME
                         </NeonText>
@@ -494,7 +497,7 @@ const HomeScreen = ({ navigation }) => {
                                 OK
                             </NeonText>
                         </TouchableOpacity>
-                    </View>
+                    </GlassView>
                 </View>
             </Modal>
             
@@ -530,14 +533,14 @@ const HomeScreen = ({ navigation }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
     rootContainer: {
         flex: 1,
         ...Platform.select({
             web: { height: '100%', minHeight: 0, maxHeight: '100%' },
             default: { flex: 1 },
         }),
-        backgroundColor: COLORS.deepNightBlack,
+        backgroundColor: isGlass ? 'transparent' : COLORS.deepNightBlack,
         paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
     },
     scrollView: {
@@ -551,12 +554,15 @@ const getStyles = (COLORS) => StyleSheet.create({
     nameInputWrapper: {
         paddingHorizontal: 40,
         marginBottom: 20,
+        maxWidth: 720,
+        width: '100%',
+        alignSelf: 'center',
     },
     nameInput: {
-        backgroundColor: 'rgba(255, 255, 255, 0.06)',
-        borderRadius: 10,
+        backgroundColor: isLight ? '#FFFFFF' : (isGlass ? COLORS.surface : 'rgba(255, 255, 255, 0.06)'),
+        borderRadius: isGlass ? 14 : 10,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.12)',
+        borderColor: isLight ? 'rgba(15, 23, 42, 0.2)' : (isGlass ? COLORS.borderDefault : 'rgba(255, 255, 255, 0.12)'),
         paddingVertical: 12,
         paddingHorizontal: 16,
         color: COLORS.white,
@@ -573,12 +579,16 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(0, 255, 255, 0.08)',
-        borderRadius: 16,
+        borderRadius: isGlass ? 18 : 16,
         borderWidth: 1.5,
         borderColor: COLORS.neonCyan,
         paddingVertical: 12,
         paddingHorizontal: 14,
+        marginHorizontal: isGlass ? 20 : 0,
         marginBottom: 16,
+        maxWidth: 680,
+        width: isGlass ? undefined : '100%',
+        alignSelf: 'center',
     },
     rejoinBannerPulseDot: {
         width: 10,
@@ -605,15 +615,15 @@ const getStyles = (COLORS) => StyleSheet.create({
     },
     rejoinBannerResumeBtn: {
         backgroundColor: COLORS.neonCyan,
-        borderRadius: 10,
+        borderRadius: isGlass ? 999 : 10,
         paddingVertical: 8,
-        paddingHorizontal: 12,
+        paddingHorizontal: 14,
         marginRight: 6,
     },
     rejoinBannerResumeText: {
         fontSize: 12,
         fontWeight: 'bold',
-        color: COLORS.deepNightBlack,
+        color: COLORS.onAccent,
     },
     rejoinBannerDismissBtn: {
         padding: 4,
@@ -622,14 +632,14 @@ const getStyles = (COLORS) => StyleSheet.create({
     // ── Rejoin Modal ──────────────────────────────────────────────────────────
     rejoinOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.92)',
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.56)' : 'rgba(0, 0, 0, 0.92)',
         justifyContent: 'center',
         alignItems: 'center',
         paddingHorizontal: 24,
     },
     rejoinCard: {
         backgroundColor: '#0d0d1a',
-        borderRadius: 20,
+        borderRadius: isGlass ? 24 : 20,
         borderWidth: 1.5,
         borderColor: COLORS.neonCyan,
         paddingVertical: 36,
@@ -637,18 +647,17 @@ const getStyles = (COLORS) => StyleSheet.create({
         alignItems: 'center',
         width: '100%',
         maxWidth: 360,
-        // Subtle glow
         shadowColor: COLORS.neonCyan,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.35,
+        shadowOpacity: isGlass ? 0 : 0.35,
         shadowRadius: 20,
-        elevation: 12,
+        elevation: isGlass ? 0 : 12,
     },
     rejoinBadge: {
         width: 60,
         height: 60,
         borderRadius: 30,
-        backgroundColor: 'rgba(0, 240, 255, 0.12)',
+        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : 'rgba(0, 240, 255, 0.12)',
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: 16,
@@ -667,7 +676,7 @@ const getStyles = (COLORS) => StyleSheet.create({
     rejoinBtn: {
         width: '100%',
         paddingVertical: 14,
-        borderRadius: 10,
+        borderRadius: isGlass ? 16 : 10,
         alignItems: 'center',
         marginBottom: 12,
     },
@@ -677,14 +686,14 @@ const getStyles = (COLORS) => StyleSheet.create({
     },
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.56)' : 'rgba(0, 0, 0, 0.85)',
         justifyContent: 'center',
         alignItems: 'center',
         paddingHorizontal: 24,
     },
     modalContent: {
         backgroundColor: '#0d0d1a',
-        borderRadius: 18,
+        borderRadius: isGlass ? 20 : 18,
         borderWidth: 1.5,
         borderColor: COLORS.hotPink,
         paddingVertical: 28,
@@ -701,10 +710,10 @@ const getStyles = (COLORS) => StyleSheet.create({
     modalBtn: {
         paddingVertical: 10,
         paddingHorizontal: 28,
-        borderRadius: 10,
+        borderRadius: isGlass ? 999 : 10,
         borderWidth: 1,
         borderColor: COLORS.neonCyan,
-        backgroundColor: 'rgba(0, 248, 255, 0.1)',
+        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : 'rgba(0, 248, 255, 0.1)',
     },
 });
 

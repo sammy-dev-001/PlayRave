@@ -152,6 +152,7 @@ const GuessNumberResults = ({
             {/* ── Secret Number Display ──────────────────────────────────── */}
             <Animated.View style={[styles.numberContainer, { transform: [{ translateY: floatAnim }] }]}>
                 <GlassView
+                    material="content"
                     variant="primary"
                     style={[
                         styles.numberCard,

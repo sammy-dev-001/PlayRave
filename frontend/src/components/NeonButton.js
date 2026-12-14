@@ -3,15 +3,13 @@ import {
     TouchableOpacity, StyleSheet, View, Animated,
     Platform
 } from 'react-native';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import { SHADOWS } from '../constants/themes';
 
 import NeonText from './NeonText';
 import GlassView from './GlassView';
 import HapticService from '../services/HapticService';
 import SoundService from '../services/SoundService';
-
-const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
 import { responsive, TOUCH_TARGET_SIZE } from '../utils/responsive';
 
 const NeonButton = ({
@@ -26,12 +24,12 @@ const NeonButton = ({
     loading = false,
     sound = true, // New prop to control sound
 }) => {
-    const { theme, COLORS } = useTheme();
+    const { theme, COLORS, reduceMotion } = useThemeVisuals();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const isPrimary = variant === 'primary';
     const isSuccess = variant === 'success';
     const isDanger = variant === 'danger';
-    const isGlass = theme?.isGlass;
+    const isGlass = Boolean(theme?.isGlass);
 
     // Determine colors and glow based on variant
     let borderColor;
@@ -40,16 +38,11 @@ const NeonButton = ({
 
     if (isGlass) {
         if (isPrimary) {
-            borderColor = 'rgba(0,194,255,0.85)';
             glassVariant = 'primary';
         } else if (isSuccess) {
-            borderColor = 'rgba(76, 175, 80, 0.85)'; // Green
             glassVariant = 'success';
         } else if (isDanger) {
-            borderColor = 'rgba(255, 82, 82, 0.85)'; // Red
             glassVariant = 'danger';
-        } else {
-            borderColor = 'rgba(255,255,255,0.50)';
         }
     } else {
         if (isPrimary) {
@@ -81,7 +74,7 @@ const NeonButton = ({
 
     // Animation refs
     const scaleAnim = useRef(new Animated.Value(1)).current;
-    const glowAnim = useRef(new Animated.Value(1)).current;
+    const useNative = Platform.OS !== 'web';
 
     // Responsive size configurations with minimum touch targets
     const sizeConfig = {
@@ -104,34 +97,22 @@ const NeonButton = ({
     const currentSize = sizeConfig[size] || sizeConfig.medium;
 
     const handlePressIn = () => {
-        Animated.parallel([
-            Animated.spring(scaleAnim, {
-                toValue: 0.96,
-                useNativeDriver: false,
-                friction: 8,
-            }),
-            Animated.timing(glowAnim, {
-                toValue: 1.5,
-                duration: 100,
-                useNativeDriver: false,
-            }),
-        ]).start();
+        if (reduceMotion) return;
+        Animated.spring(scaleAnim, {
+            toValue: 0.96,
+            useNativeDriver: useNative,
+            friction: 8,
+        }).start();
     };
 
     const handlePressOut = () => {
-        Animated.parallel([
-            Animated.spring(scaleAnim, {
-                toValue: 1,
-                useNativeDriver: false,
-                friction: 5,
-                tension: 100,
-            }),
-            Animated.timing(glowAnim, {
-                toValue: 1,
-                duration: 200,
-                useNativeDriver: false,
-            }),
-        ]).start();
+        if (reduceMotion) return;
+        Animated.spring(scaleAnim, {
+            toValue: 1,
+            useNativeDriver: useNative,
+            friction: 5,
+            tension: 100,
+        }).start();
     };
 
     const handlePress = () => {
@@ -149,56 +130,53 @@ const NeonButton = ({
         }
     };
 
+    const labelColor = isGlass ? COLORS.textPrimary : borderColor;
+
     return (
         <TouchableOpacity
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            activeOpacity={1}
+            activeOpacity={reduceMotion ? 0.85 : 1}
             style={[styles.container, style]}
             disabled={disabled || loading}
         >
-            <AnimatedGlassView
-                variant={glassVariant}
-                style={[
-                styles.button,
-                {
-                    borderColor,
-                    borderRadius: isGlass ? 28 : 12,  // pill shape for liquid glass
-                    paddingVertical: currentSize.paddingVertical,
-                    paddingHorizontal: currentSize.paddingHorizontal,
-                    transform: [{ scale: scaleAnim }],
-                    backgroundColor: isGlass ? 'transparent' : COLORS.overlayDark,
-                },
-                glowStyle,
-                disabled && styles.disabled
-            ]}>
-                {loading ? (
-                    <Animated.View style={[styles.loader, {
-                        transform: [{
-                            rotate: glowAnim.interpolate({
-                                inputRange: [1, 1.5],
-                                outputRange: ['0deg', '360deg'],
-                            })
-                        }]
-                    }]}>
-                        <NeonText size={currentSize.fontSize} color={borderColor}>⏳</NeonText>
-                    </Animated.View>
-                ) : (
-                    <View style={styles.content}>
-                        {icon && <NeonText size={currentSize.fontSize} style={styles.icon}>{icon}</NeonText>}
-                        <NeonText
-                            weight="bold"
-                            variant="arcade"
-                            size={currentSize.fontSize}
-                            color={isGlass ? '#FFFFFF' : borderColor}
-                            glow={!isGlass}
-                        >
-                            {title.toUpperCase()}
-                        </NeonText>
-                    </View>
-                )}
-            </AnimatedGlassView>
+            <Animated.View style={!reduceMotion && { transform: [{ scale: scaleAnim }] }}>
+                <GlassView
+                    material="control"
+                    variant={glassVariant}
+                    radius={isGlass ? 999 : 12}
+                    style={[
+                        isGlass ? styles.glassButton : styles.button,
+                        !isGlass && { borderColor },
+                        {
+                            paddingVertical: currentSize.paddingVertical,
+                            paddingHorizontal: currentSize.paddingHorizontal,
+                        },
+                        !isGlass && glowStyle,
+                        disabled && styles.disabled
+                    ]}
+                >
+                    {loading ? (
+                        <View style={styles.loader}>
+                            <NeonText size={currentSize.fontSize} color={labelColor}>⏳</NeonText>
+                        </View>
+                    ) : (
+                        <View style={styles.content}>
+                            {icon && <NeonText size={currentSize.fontSize} style={styles.icon}>{icon}</NeonText>}
+                            <NeonText
+                                weight="bold"
+                                variant="arcade"
+                                size={currentSize.fontSize}
+                                color={labelColor}
+                                glow={!isGlass}
+                            >
+                                {title.toUpperCase()}
+                            </NeonText>
+                        </View>
+                    )}
+                </GlassView>
+            </Animated.View>
         </TouchableOpacity>
     );
 };
@@ -214,7 +192,13 @@ const getStyles = (COLORS) => StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
-        ...SHADOWS.neonGlow, // Default glow
+        ...SHADOWS.neonGlow,
+    },
+    glassButton: {
+        borderRadius: 999,
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
     },
     content: {
         flexDirection: 'row',
@@ -231,7 +215,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         justifyContent: 'center',
     },
     disabled: {
-        opacity: 0.3,
+        opacity: 0.35,
     }
 });
 

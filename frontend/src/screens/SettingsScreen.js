@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
+import GlassView from '../components/GlassView';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -46,6 +47,9 @@ const SettingsScreen = ({ navigation }) => {
         updateGameSettings,
         COLORS
     } = useTheme();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const mutedLabelColor = (isGlass || isLight) ? COLORS.textMuted : '#888';
 
     const timerOptions = [
         { label: 'Unlimited', value: 0 },
@@ -68,13 +72,25 @@ const SettingsScreen = ({ navigation }) => {
                 style={[
                     styles.themeOption,
                     {
-                        borderColor: isSelected ? theme.colors.primary : '#333',
+                        borderColor: isSelected
+                            ? theme.colors.primary
+                            : (isLight ? 'rgba(15, 23, 42, 0.16)' : isGlass ? COLORS.borderDefault : '#333'),
                         backgroundColor: isSelected ? `${theme.colors.primary}20` : 'transparent'
                     }
                 ]}
                 onPress={() => setTheme(themeOption.id)}
             >
-                <View style={[styles.themePreview, { backgroundColor: themeOption.preview }]} />
+                <View
+                    style={[
+                        styles.themePreview,
+                        { backgroundColor: themeOption.preview },
+                        themeOption.isGlass && {
+                            backgroundColor: 'rgba(56, 189, 248, 0.28)',
+                            borderWidth: 1.5,
+                            borderColor: 'rgba(255, 255, 255, 0.65)',
+                        },
+                    ]}
+                />
                 <NeonText size={16}>{themeOption.emoji} {themeOption.name}</NeonText>
                 {isSelected && (
                     <NeonText size={12} color={theme.colors.primary}></NeonText>
@@ -88,13 +104,15 @@ const SettingsScreen = ({ navigation }) => {
 
         return (
             <View style={styles.settingSection}>
-                <NeonText size={14} color="#888" style={styles.settingLabel}>{label}</NeonText>
+                <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>{label}</NeonText>
                 <View style={styles.timerOptions}>
                     {timerOptions.map(option => (
                         <TouchableOpacity
                             key={option.value}
                             style={[
                                 styles.timerOption,
+                                isGlass && { borderColor: COLORS.borderDefault, backgroundColor: 'rgba(255,255,255,0.06)' },
+                                isLight && { borderColor: 'rgba(15, 23, 42, 0.2)', backgroundColor: 'rgba(15, 23, 42, 0.04)' },
                                 currentValue === option.value && {
                                     backgroundColor: theme.colors.primary,
                                     borderColor: theme.colors.primary
@@ -104,7 +122,7 @@ const SettingsScreen = ({ navigation }) => {
                         >
                             <NeonText
                                 size={12}
-                                color={currentValue === option.value ? '#000' : '#fff'}
+                                color={currentValue === option.value ? COLORS.onAccent : theme.colors.textPrimary}
                             >
                                 {option.label}
                             </NeonText>
@@ -123,12 +141,29 @@ const SettingsScreen = ({ navigation }) => {
                 </NeonText>
 
                 {/* Profile Section */}
-                <View style={styles.section}>
+                <GlassView
+                    material="content"
+                    radius={isGlass ? 20 : 16}
+                    style={[styles.section, isLight && styles.lightSection]}
+                >
                     <NeonText size={18} weight="bold" style={styles.sectionTitle}>👤 Profile</NeonText>
                     <View style={styles.settingSection}>
-                        <NeonText size={14} color="#888" style={styles.settingLabel}>Username</NeonText>
+                        <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>Username</NeonText>
                         <TextInput
-                            style={styles.input}
+                            style={[
+                                styles.input,
+                                { color: theme.colors.textPrimary },
+                                isGlass && {
+                                    backgroundColor: 'rgba(255,255,255,0.08)',
+                                    borderColor: COLORS.borderDefault,
+                                    borderRadius: 12,
+                                },
+                                isLight && {
+                                    backgroundColor: '#FFFFFF',
+                                    borderColor: 'rgba(15, 23, 42, 0.22)',
+                                    borderRadius: 12,
+                                },
+                            ]}
                             value={tempName || user?.username}
                             onChangeText={setTempName}
                             onEndEditing={() => {
@@ -138,7 +173,7 @@ const SettingsScreen = ({ navigation }) => {
                                 }
                             }}
                             placeholder="Enter Name"
-                            placeholderTextColor="#555"
+                            placeholderTextColor={(isGlass || isLight) ? COLORS.textMuted : '#555'}
                         />
                     </View>
                     {isGuest && (
@@ -159,20 +194,20 @@ const SettingsScreen = ({ navigation }) => {
                             <NeonText size={14} color={COLORS.hotPink}>⚠️ Reset Data</NeonText>
                         </TouchableOpacity>
                     )}
-                </View>
+                </GlassView>
 
                 {/* Theme Section */}
-                <View style={styles.section}>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
                     <NeonText size={18} weight="bold" style={styles.sectionTitle}>
                         Theme
                     </NeonText>
                     <View style={styles.themeGrid}>
                         {availableThemes.map(renderThemeOption)}
                     </View>
-                </View>
+                </GlassView>
 
                 {/* Game Timers Section */}
-                <View style={styles.section}>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
                     <NeonText size={18} weight="bold" style={styles.sectionTitle}>
                         ⏱️ Turn Timers
                     </NeonText>
@@ -181,7 +216,7 @@ const SettingsScreen = ({ navigation }) => {
                     {renderTimerSelector('truthOrDare', 'Truth or Dare Timer')}
 
                     <View style={styles.settingSection}>
-                        <NeonText size={14} color="#888" style={styles.settingLabel}>
+                        <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>
                             Trivia Question Timer
                         </NeonText>
                         <View style={styles.timerOptions}>
@@ -190,6 +225,8 @@ const SettingsScreen = ({ navigation }) => {
                                     key={seconds}
                                     style={[
                                         styles.timerOption,
+                                        isGlass && { borderColor: COLORS.borderDefault, backgroundColor: 'rgba(255,255,255,0.06)' },
+                                        isLight && { borderColor: 'rgba(15, 23, 42, 0.2)', backgroundColor: 'rgba(15, 23, 42, 0.04)' },
                                         gameSettings.trivia?.questionTimer === seconds && {
                                             backgroundColor: theme.colors.primary,
                                             borderColor: theme.colors.primary
@@ -199,7 +236,7 @@ const SettingsScreen = ({ navigation }) => {
                                 >
                                     <NeonText
                                         size={12}
-                                        color={gameSettings.trivia?.questionTimer === seconds ? '#000' : '#fff'}
+                                        color={gameSettings.trivia?.questionTimer === seconds ? COLORS.onAccent : theme.colors.textPrimary}
                                     >
                                         {seconds}s
                                     </NeonText>
@@ -207,10 +244,10 @@ const SettingsScreen = ({ navigation }) => {
                             ))}
                         </View>
                     </View>
-                </View>
+                </GlassView>
 
                 {/* General Settings */}
-                <View style={styles.section}>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
                     <NeonText size={18} weight="bold" style={styles.sectionTitle}>
                         ⚙️ General
                     </NeonText>
@@ -234,27 +271,27 @@ const SettingsScreen = ({ navigation }) => {
                             thumbColor="#fff"
                         />
                     </View>
-                </View>
+                </GlassView>
 
                 {/* App & Updates */}
-                <View style={styles.section}>
+                <GlassView material="content" radius={isGlass ? 20 : 16} style={styles.section}>
                     <NeonText size={18} weight="bold" style={styles.sectionTitle}>
                         📱 App & Updates
                     </NeonText>
                     <View style={styles.metaRow}>
-                        <NeonText size={13} color="#888">Version / Runtime</NeonText>
+                        <NeonText size={13} color={mutedLabelColor}>Version / Runtime</NeonText>
                         <NeonText size={13}>
                             {Constants.expoConfig?.version || '1.0.1'} (runtime {Updates.runtimeVersion || 'dev'})
                         </NeonText>
                     </View>
                     <View style={styles.metaRow}>
-                        <NeonText size={13} color="#888">Channel</NeonText>
+                        <NeonText size={13} color={mutedLabelColor}>Channel</NeonText>
                         <NeonText size={13}>
                             {Updates.channel || 'local'} ({Updates.isEmbeddedLaunch ? 'Embedded APK' : 'OTA Live'})
                         </NeonText>
                     </View>
                     <View style={styles.metaColumn}>
-                        <NeonText size={13} color="#888">Active Update ID</NeonText>
+                        <NeonText size={13} color={mutedLabelColor}>Active Update ID</NeonText>
                         <NeonText size={12} color={theme.colors.primary} selectable style={styles.updateIdText}>
                             {Updates.updateId || 'Embedded build (no OTA applied yet)'}
                         </NeonText>
@@ -273,11 +310,11 @@ const SettingsScreen = ({ navigation }) => {
                             </NeonText>
                         </TouchableOpacity>
                     )}
-                </View>
+                </GlassView>
 
                 {/* Info */}
                 <View style={styles.infoSection}>
-                    <NeonText size={12} color="#666" style={styles.infoText}>
+                    <NeonText size={12} color={isGlass ? COLORS.textDarkMuted : '#666'} style={styles.infoText}>
                         Theme and settings are saved automatically.
                     </NeonText>
                 </View>
@@ -300,6 +337,11 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255,255,255,0.03)',
         borderRadius: 16,
         padding: 20,
+    },
+    lightSection: {
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: 'rgba(15, 23, 42, 0.08)',
     },
     sectionTitle: {
         marginBottom: 15,

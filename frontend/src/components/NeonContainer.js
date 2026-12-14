@@ -1,12 +1,10 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet, Platform, StatusBar, ScrollView, Dimensions } from 'react-native';
+import { View, StyleSheet, Platform, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import ThemeBackground from './ThemeBackground';
 import MuteButton from './MuteButton';
 import BackButton from './BackButton';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const NeonContainer = ({
     children,
@@ -18,14 +16,15 @@ const NeonContainer = ({
     scrollable = false,
     hideBackground = false,
 }) => {
-    const { theme, COLORS } = useTheme();
+    const { theme, COLORS } = useThemeVisuals();
     const insets = useSafeAreaInsets();
+    const { width: screenWidth } = useWindowDimensions();
     const styles = useMemo(() => getStyles(COLORS, theme, insets), [COLORS, theme, insets]);
 
     // Responsive padding
     const getPadding = () => {
-        if (SCREEN_WIDTH < 375) return 12;
-        if (SCREEN_WIDTH >= 768) return 32;
+        if (screenWidth < 375) return 12;
+        if (screenWidth >= 768) return 32;
         return 20;
     };
 
@@ -95,9 +94,9 @@ const getStyles = (COLORS, theme, insets) => StyleSheet.create({
             web: { height: '100%', minHeight: 0, maxHeight: '100%', overflow: 'hidden' },
             default: { flex: 1 },
         }),
-        // Glass themes: ThemeBackground renders the full-bleed image, so keep this transparent.
+        // Glass themes: ThemeBackground renders the atmospheric canvas, so keep root transparent.
         // All other themes: fill with the deep background colour.
-        backgroundColor: theme?.isGlass ? 'transparent' : COLORS.deepNightBlack,
+        backgroundColor: (theme?.canvasTransparent || theme?.isGlass) ? 'transparent' : COLORS.deepNightBlack,
     },
     safeArea: {
         flex: 1,

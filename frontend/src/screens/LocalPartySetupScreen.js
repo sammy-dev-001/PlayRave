@@ -17,7 +17,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import ThemeBackground from '../components/ThemeBackground';
 import MuteButton from '../components/MuteButton';
 import NeonText from '../components/NeonText';
-import { useTheme } from '../context/ThemeContext';
+import GlassView from '../components/GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
 
 const MAX_PLAYERS = 8;
 
@@ -28,8 +29,9 @@ const GENDERS = [
 ];
 
 const LocalPartySetupScreen = ({ navigation }) => {
-    const { COLORS } = useTheme();
-    const styles = React.useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = React.useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const [playerName, setPlayerName] = useState('');
     const [selectedGender, setSelectedGender] = useState('male');
     const [players, setPlayers] = useState([]);
@@ -37,7 +39,11 @@ const LocalPartySetupScreen = ({ navigation }) => {
     // Pulse animation for start button
     const pulseAnim = useRef(new Animated.Value(1)).current;
     React.useEffect(() => {
-        const pulse = () => {
+        if (reduceMotion) {
+            pulseAnim.setValue(1);
+            return undefined;
+        }
+        const loop = Animated.loop(
             Animated.sequence([
                 Animated.timing(pulseAnim, {
                     toValue: 1.04,
@@ -49,10 +55,11 @@ const LocalPartySetupScreen = ({ navigation }) => {
                     duration: 1400,
                     useNativeDriver: Platform.OS !== 'web',
                 }),
-            ]).start(() => pulse());
-        };
-        pulse();
-    }, []);
+            ])
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [reduceMotion, pulseAnim]);
 
     const addPlayer = () => {
         if (!playerName.trim()) {
@@ -95,9 +102,9 @@ const LocalPartySetupScreen = ({ navigation }) => {
     };
 
     const renderPlayer = ({ item, index }) => (
-        <View style={styles.playerRow}>
+        <GlassView material="content" radius={16} style={styles.playerRow}>
             <View style={styles.playerLeft}>
-                <NeonText size={14} color="#6B7280" style={styles.playerIndex}>
+                <NeonText size={14} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.playerIndex}>
                     {index + 1}.
                 </NeonText>
                 <View style={[styles.playerAvatar, item.gender === 'female' && styles.playerAvatarFemale]}>
@@ -112,9 +119,9 @@ const LocalPartySetupScreen = ({ navigation }) => {
                 </NeonText>
             </View>
             <TouchableOpacity onPress={() => removePlayer(item.id)} style={styles.removeBtn}>
-                <Ionicons name="close" size={20} color="#6B7280" />
+                <Ionicons name="close" size={20} color={isGlass ? COLORS.textMuted : '#6B7280'} />
             </TouchableOpacity>
-        </View>
+        </GlassView>
     );
 
     const modeLabel = players.length === 1
@@ -134,9 +141,17 @@ const LocalPartySetupScreen = ({ navigation }) => {
             <SafeAreaView style={styles.safeArea}>
                 {/* Header */}
                 <View style={styles.header}>
-                    <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-                        <Ionicons name="chevron-back" size={24} color={COLORS.white} />
-                    </TouchableOpacity>
+                    {isGlass ? (
+                        <TouchableOpacity onPress={() => navigation.goBack()} activeOpacity={0.75}>
+                            <GlassView material="navigation" radius={20} style={styles.backBtn}>
+                                <Ionicons name="chevron-back" size={22} color={COLORS.white} />
+                            </GlassView>
+                        </TouchableOpacity>
+                    ) : (
+                        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+                            <Ionicons name="chevron-back" size={24} color={COLORS.white} />
+                        </TouchableOpacity>
+                    )}
                     <MuteButton style={styles.muteOverride} />
                 </View>
 
@@ -152,20 +167,21 @@ const LocalPartySetupScreen = ({ navigation }) => {
                             <NeonText size={38} weight="bold" style={styles.title}>
                                 LOCAL PARTY
                             </NeonText>
-                            <NeonText size={14} color="#6B7280" style={styles.subtitle}>
+                            <NeonText size={14} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.subtitle}>
                                 Pass the device to play
                             </NeonText>
                         </View>
 
                         {/* Setup Card */}
-                        <View style={styles.card}>
+                        <GlassView material="content" radius={22} style={styles.card}>
                             {/* Gender Selection */}
-                            <NeonText size={11} color="#6B7280" weight="bold" style={styles.sectionLabel}>
+                            <NeonText size={11} color={isGlass ? COLORS.textMuted : '#6B7280'} weight="bold" style={styles.sectionLabel}>
                                 SELECT GENDER:
                             </NeonText>
                             <View style={styles.genderRow}>
                                 {GENDERS.map(g => {
                                     const isActive = selectedGender === g.key;
+                                    const mutedIcon = isGlass ? COLORS.textMuted : '#6B7280';
                                     return (
                                         <TouchableOpacity
                                             key={g.key}
@@ -179,12 +195,12 @@ const LocalPartySetupScreen = ({ navigation }) => {
                                             <MaterialCommunityIcons
                                                 name={g.icon}
                                                 size={24}
-                                                color={isActive ? COLORS.neonCyan : '#6B7280'}
+                                                color={isActive ? COLORS.neonCyan : mutedIcon}
                                             />
                                             <NeonText
                                                 size={10}
                                                 weight="bold"
-                                                color={isActive ? COLORS.neonCyan : '#6B7280'}
+                                                color={isActive ? COLORS.neonCyan : mutedIcon}
                                                 style={styles.genderLabel}
                                             >
                                                 {g.label}
@@ -199,7 +215,7 @@ const LocalPartySetupScreen = ({ navigation }) => {
                                 <TextInput
                                     style={styles.input}
                                     placeholder="Player Name"
-                                    placeholderTextColor="#888899"
+                                    placeholderTextColor={isGlass ? COLORS.textMuted : '#888899'}
                                     value={playerName}
                                     onChangeText={setPlayerName}
                                     onSubmitEditing={addPlayer}
@@ -211,12 +227,12 @@ const LocalPartySetupScreen = ({ navigation }) => {
                                     onPress={addPlayer}
                                     activeOpacity={0.8}
                                 >
-                                    <NeonText size={16} weight="bold" color="#05050A">
+                                    <NeonText size={16} weight="bold" color={COLORS.onAccent}>
                                         Add
                                     </NeonText>
                                 </TouchableOpacity>
                             </View>
-                        </View>
+                        </GlassView>
 
                         {/* Players Section */}
                         <View style={styles.playersHeader}>
@@ -226,14 +242,14 @@ const LocalPartySetupScreen = ({ navigation }) => {
                                     CURRENT PLAYERS ({players.length})
                                 </NeonText>
                             </View>
-                            <NeonText size={12} color="#6B7280">
+                            <NeonText size={12} color={isGlass ? COLORS.textMuted : '#6B7280'}>
                                 MAX {MAX_PLAYERS}
                             </NeonText>
                         </View>
 
                         {players.length === 0 ? (
                             <View style={styles.emptyContainer}>
-                                <NeonText size={14} color="#4B5563" style={styles.emptyText}>
+                                <NeonText size={14} color={isGlass ? COLORS.textDarkMuted : '#4B5563'} style={styles.emptyText}>
                                     No players added yet
                                 </NeonText>
                             </View>
@@ -253,9 +269,9 @@ const LocalPartySetupScreen = ({ navigation }) => {
                                 <MaterialCommunityIcons
                                     name={players.length === 1 ? 'robot-outline' : 'account-group-outline'}
                                     size={16}
-                                    color="#6B7280"
+                                    color={isGlass ? COLORS.textMuted : '#6B7280'}
                                 />
-                                <NeonText size={12} color="#6B7280" style={styles.modeText}>
+                                <NeonText size={12} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.modeText}>
                                     {modeLabel}
                                 </NeonText>
                             </View>
@@ -286,14 +302,14 @@ const LocalPartySetupScreen = ({ navigation }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     screen: {
         flex: 1,
         ...Platform.select({
             web: { height: '100%', minHeight: 0, maxHeight: '100%', overflow: 'hidden' },
             default: { flex: 1 },
         }),
-        backgroundColor: '#05050A',
+        backgroundColor: isGlass ? 'transparent' : '#05050A',
         paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
     },
     safeArea: {
@@ -365,19 +381,19 @@ const getStyles = (COLORS) => StyleSheet.create({
         alignItems: 'center',
         paddingVertical: 14,
         borderRadius: 14,
-        backgroundColor: '#161622',
-        borderWidth: 2,
-        borderColor: 'transparent',
+        backgroundColor: isGlass ? 'rgba(255, 255, 255, 0.06)' : '#161622',
+        borderWidth: isGlass ? 1 : 2,
+        borderColor: isGlass ? 'rgba(255, 255, 255, 0.10)' : 'transparent',
         gap: 6,
     },
     genderBtnActive: {
         borderColor: COLORS.neonCyan,
-        backgroundColor: 'rgba(0, 229, 255, 0.06)',
+        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : 'rgba(0, 229, 255, 0.06)',
         shadowColor: COLORS.neonCyan,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.4,
+        shadowOpacity: isGlass ? 0 : 0.4,
         shadowRadius: 8,
-        elevation: 6,
+        elevation: isGlass ? 0 : 6,
     },
     genderLabel: {
         letterSpacing: 1.5,
@@ -389,14 +405,14 @@ const getStyles = (COLORS) => StyleSheet.create({
     },
     input: {
         flex: 1,
-        backgroundColor: '#161622',
+        backgroundColor: isGlass ? 'rgba(255, 255, 255, 0.08)' : '#161622',
         borderRadius: 14,
         paddingHorizontal: 18,
         paddingVertical: 16,
         fontSize: 16,
         color: COLORS.white,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.08)',
+        borderColor: isGlass ? COLORS.borderDefault : 'rgba(255, 255, 255, 0.08)',
         outlineStyle: 'none',
     },
     addBtn: {
@@ -407,9 +423,9 @@ const getStyles = (COLORS) => StyleSheet.create({
         justifyContent: 'center',
         shadowColor: COLORS.neonCyan,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.5,
+        shadowOpacity: isGlass ? 0 : 0.5,
         shadowRadius: 8,
-        elevation: 6,
+        elevation: isGlass ? 0 : 6,
     },
     // -- Players --
     playersHeader: {
@@ -495,9 +511,9 @@ const getStyles = (COLORS) => StyleSheet.create({
         justifyContent: 'center',
         shadowColor: COLORS.neonCyan,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.9,
+        shadowOpacity: isGlass ? 0 : 0.9,
         shadowRadius: 18,
-        elevation: 12,
+        elevation: isGlass ? 0 : 12,
     },
 });
 

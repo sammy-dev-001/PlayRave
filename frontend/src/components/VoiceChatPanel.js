@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { TouchableOpacity, StyleSheet, Animated, Platform, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
+import GlassView from './GlassView';
 import VoiceService from '../services/VoiceService';
 
 const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
-    const { COLORS, theme } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS, theme), [COLORS, theme]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
 
     // ── Sync with VoiceService singleton on mount ─────────────────────────
     // VoiceService persists across screens (lobby → game). We read its actual
@@ -64,17 +66,19 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
     }, []);
 
     useEffect(() => {
-        if (isConnected && !isMuted && !isRecovering) {
-            Animated.loop(
+        if (isConnected && !isMuted && !isRecovering && !reduceMotion) {
+            const loop = Animated.loop(
                 Animated.sequence([
-                    Animated.timing(pulseAnim, { toValue: 1.2, duration: 1000, useNativeDriver: Platform.OS !== 'web' }),
+                    Animated.timing(pulseAnim, { toValue: 1.15, duration: 1000, useNativeDriver: Platform.OS !== 'web' }),
                     Animated.timing(pulseAnim, { toValue: 1, duration: 1000, useNativeDriver: Platform.OS !== 'web' })
                 ])
-            ).start();
-        } else {
-            pulseAnim.setValue(1);
+            );
+            loop.start();
+            return () => loop.stop();
         }
-    }, [isConnected, isMuted, isRecovering]);
+        pulseAnim.setValue(1);
+        return undefined;
+    }, [isConnected, isMuted, isRecovering, reduceMotion, pulseAnim]);
 
     const initVoice = async () => {
         // If already initialised (e.g. from lobby), just sync state — don't re-init
@@ -132,6 +136,36 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
                 ? '#ff4444'
                 : COLORS.neonCyan;
 
+    const glassVariant = isRecovering
+        ? 'tinted'
+        : !isConnected
+            ? 'default'
+            : isMuted
+                ? 'danger'
+                : 'primary';
+
+    if (isGlass) {
+        return (
+            <Animated.View style={!reduceMotion && { transform: [{ scale: pulseAnim }] }}>
+                <TouchableOpacity
+                    onPress={handlePress}
+                    onLongPress={handleLongPress}
+                    disabled={isRecovering}
+                    activeOpacity={0.75}
+                >
+                    <GlassView
+                        material="navigation"
+                        variant={glassVariant}
+                        radius={21}
+                        style={styles.glassButton}
+                    >
+                        <Ionicons name={iconName} size={20} color={iconColor} />
+                    </GlassView>
+                </TouchableOpacity>
+            </Animated.View>
+        );
+    }
+
     return (
         <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
             <TouchableOpacity
@@ -147,14 +181,21 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
     );
 };
 
-const getStyles = (COLORS, theme) => StyleSheet.create({
+const getStyles = (COLORS) => StyleSheet.create({
     button: {
         padding: 8,
-        backgroundColor: theme?.isGlass ? 'rgba(255,255,255,0.1)' : COLORS.overlayDark,
+        backgroundColor: COLORS.overlayDark,
         borderRadius: 20,
         borderWidth: 1,
-        borderColor: theme?.isGlass ? 'rgba(255,255,255,0.4)' : COLORS.electricPurple,
-    }
+        borderColor: COLORS.electricPurple,
+    },
+    glassButton: {
+        width: 42,
+        height: 42,
+        borderRadius: 21,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
 });
 
 export default VoiceChatPanel;

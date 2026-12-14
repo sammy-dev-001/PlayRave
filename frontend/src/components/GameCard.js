@@ -102,7 +102,7 @@ const GameCard = ({
                     (disabled || comingSoon) && styles.cardDisabled,
                 ]}
             >
-                {theme?.isGlass && <GlassView intensity={50} style={StyleSheet.absoluteFill} tint="light" />}
+                {theme?.isGlass && <GlassView material="content" radius={16} style={StyleSheet.absoluteFill} />}
                 {/* Icon */}
                 <View style={[
                     styles.iconContainer,

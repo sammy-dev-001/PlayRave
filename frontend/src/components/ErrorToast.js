@@ -4,14 +4,16 @@ import {
     Platform
 } from 'react-native';
 import NeonText from './NeonText';
-import { useTheme } from '../context/ThemeContext';
+import GlassView from './GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
 import ErrorService from '../services/ErrorService';
 
 /**
  * Toast notification component for non-blocking error messages
  */
 const ErrorToast = () => {
-    const { COLORS } = useTheme();
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const [visible, setVisible] = useState(false);
     const [message, setMessage] = useState('');
@@ -71,7 +73,12 @@ const ErrorToast = () => {
 
     return (
         <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
-            <View style={styles.toast}>
+            <GlassView
+                material="navigation"
+                variant="danger"
+                radius={isGlass ? 999 : 12}
+                style={[styles.toast, isGlass && styles.glassToast]}
+            >
                 <NeonText size={14} color={COLORS.white} style={styles.message}>
                     {message}
                 </NeonText>
@@ -84,10 +91,10 @@ const ErrorToast = () => {
                         </TouchableOpacity>
                     )}
                     <TouchableOpacity onPress={hideToast} style={styles.dismissButton}>
-                        <NeonText size={14} color={COLORS.hotPink}>✕</NeonText>
+                        <NeonText size={14} color={isGlass ? COLORS.textPrimary : COLORS.hotPink}>✕</NeonText>
                     </TouchableOpacity>
                 </View>
-            </View>
+            </GlassView>
         </Animated.View>
     );
 };
@@ -109,6 +116,11 @@ const getStyles = (COLORS) => StyleSheet.create({
         padding: 16,
         borderWidth: 1,
         borderColor: COLORS.hotPink,
+    },
+    glassToast: {
+        borderRadius: 999,
+        paddingHorizontal: 20,
+        paddingVertical: 14,
     },
     message: {
         flex: 1,

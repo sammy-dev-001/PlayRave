@@ -6,7 +6,7 @@ import {
 import NeonText from './NeonText';
 import GlassView from './GlassView';
 import GameIcon from './GameIcon';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import SoundService from '../services/SoundService';
 import HapticService from '../services/HapticService';
 
@@ -86,8 +86,9 @@ const DUEL_STAKES = [
 const PARTICLE_COUNT = 12;
 
 const CoinFlipModal = ({ visible, onClose }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
 
     // Active Game Mode
     const [mode, setMode] = useState(MODES.SOLO);
@@ -469,7 +470,7 @@ const CoinFlipModal = ({ visible, onClose }) => {
             onRequestClose={onClose}
         >
             <View style={styles.overlay}>
-                <GlassView style={styles.card}>
+                <GlassView material="sheet" radius={24} style={styles.card}>
                     {/* Header */}
                     <View style={styles.header}>
                         <View style={styles.headerLeft}>
@@ -478,7 +479,7 @@ const CoinFlipModal = ({ visible, onClose }) => {
                                 <NeonText size={17} weight="bold" color={COLORS.neonYellow || '#FFD700'} glow>
                                     COIN FLIP
                                 </NeonText>
-                                <NeonText size={10} color="#6B7280" style={styles.headerSub}>
+                                <NeonText size={10} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.headerSub}>
                                     3D TIEBREAKER & PARTY BETS
                                 </NeonText>
                             </View>
@@ -491,7 +492,7 @@ const CoinFlipModal = ({ visible, onClose }) => {
                             }}
                             activeOpacity={0.7}
                         >
-                            <NeonText size={18} color="#9CA3AF">✕</NeonText>
+                            <NeonText size={18} color={isGlass ? COLORS.textSecondary : '#9CA3AF'}>✕</NeonText>
                         </TouchableOpacity>
                     </View>
 
@@ -982,10 +983,10 @@ const CoinFlipModal = ({ visible, onClose }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.88)',
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.56)' : 'rgba(0, 0, 0, 0.88)',
         justifyContent: 'center',
         alignItems: 'center',
         padding: 14,

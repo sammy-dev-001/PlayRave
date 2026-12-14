@@ -5,17 +5,20 @@ import {
 } from 'react-native';
 import NeonText from '../NeonText';
 import GameIcon from '../GameIcon';
-import { useTheme } from '../../context/ThemeContext';
+import { useThemeVisuals } from '../../context/ThemeContext';
 import HapticService from '../../services/HapticService';
 import SoundService from '../../services/SoundService';
 import GlassView from '../GlassView';
 
 const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide }) => {
-    const { COLORS, theme } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.96,
             useNativeDriver: Platform.OS !== 'web',
@@ -24,6 +27,7 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
     };
 
     const handlePressOut = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
             useNativeDriver: Platform.OS !== 'web',
@@ -43,22 +47,31 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            activeOpacity={1}
+            activeOpacity={reduceMotion ? 0.85 : 1}
             style={[styles.cardTouchable, isWide && { flex: 1 }]}
         >
-            <Animated.View style={[{ transform: [{ scale: scaleAnim }] }, isWide && { height: '100%' }]}>
+            <Animated.View style={[!reduceMotion && { transform: [{ scale: scaleAnim }] }, isWide && { height: '100%' }]}>
                 <GlassView
+                    material="content"
+                    radius={isGlass ? 20 : 18}
                     style={[
                         styles.toolCard,
                         { borderColor: accentColor ? `${accentColor}40` : COLORS.surfaceLight },
-                        theme?.isGlass && { backgroundColor: 'transparent' },
                     ]}
                 >
                     {/* Game Icon */}
                     <View style={styles.iconContainer}>
                         <GameIcon gameId={gameId} size={isWide ? 56 : 50} style={styles.gameIcon} />
                         {badge && (
-                            <View style={[styles.badge, { backgroundColor: "#0B1120", borderColor: `${accentColor}88` }]}>
+                            <View
+                                style={[
+                                    styles.badge,
+                                    {
+                                        backgroundColor: isGlass ? 'rgba(10, 15, 30, 0.88)' : '#0B1120',
+                                        borderColor: `${accentColor}88`,
+                                    },
+                                ]}
+                            >
                                 <NeonText size={8} weight="bold" color={accentColor} numberOfLines={1} style={styles.badgeText}>
                                     {badge}
                                 </NeonText>
@@ -71,14 +84,14 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
                         <NeonText size={15} weight="bold" color={COLORS.white} style={styles.cardTitle}>
                             {title}
                         </NeonText>
-                        <NeonText size={11} color="#9CA3AF" style={styles.cardSubtitle}>
+                        <NeonText size={11} color={isGlass ? COLORS.textSecondary : (isLight ? COLORS.textMuted : '#9CA3AF')} style={styles.cardSubtitle}>
                             {subtitle}
                         </NeonText>
                     </View>
 
                     {/* Arrow chevron for mobile */}
                     {!isWide && (
-                        <NeonText size={18} color="#6B7280" style={styles.chevron}>
+                        <NeonText size={18} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.chevron}>
                             ›
                         </NeonText>
                     )}
@@ -89,8 +102,10 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
 };
 
 const PartyToolsSection = ({ onCoinFlipPress, onSpinWheelPress, onLivePollPress }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const { width } = useWindowDimensions();
 
     const isWide = width >= 640;
@@ -103,13 +118,13 @@ const PartyToolsSection = ({ onCoinFlipPress, onSpinWheelPress, onLivePollPress 
                     <NeonText
                         size={12}
                         weight="bold"
-                        color="#9CA3AF"
+                        color={isGlass ? COLORS.textMuted : '#9CA3AF'}
                         style={styles.sectionTitle}
                     >
                         PARTY UTILITIES
                     </NeonText>
                 </View>
-                <NeonText size={10} color="#6B7280" style={styles.sectionBadge}>
+                <NeonText size={10} color={isGlass ? COLORS.textDarkMuted : '#6B7280'} style={styles.sectionBadge}>
                     MICRO-GAMES
                 </NeonText>
             </View>
@@ -152,7 +167,7 @@ const PartyToolsSection = ({ onCoinFlipPress, onSpinWheelPress, onLivePollPress 
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass, isLight = false) => StyleSheet.create({
     container: {
         paddingHorizontal: 20,
         marginTop: 26,
@@ -192,8 +207,8 @@ const getStyles = (COLORS) => StyleSheet.create({
         width: '100%',
     },
     toolCard: {
-        backgroundColor: 'rgba(17, 24, 39, 0.88)',
-        borderRadius: 18,
+        backgroundColor: isLight ? '#FFFFFF' : 'rgba(17, 24, 39, 0.88)',
+        borderRadius: isGlass ? 20 : 18,
         borderWidth: 1.5,
         paddingVertical: 14,
         paddingHorizontal: 16,
@@ -201,9 +216,9 @@ const getStyles = (COLORS) => StyleSheet.create({
         alignItems: 'center',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
+        shadowOpacity: isLight ? 0.08 : 0.3,
         shadowRadius: 8,
-        elevation: 4,
+        elevation: isLight ? 2 : 4,
     },
     iconContainer: {
         position: "relative",
@@ -211,7 +226,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         alignItems: "center",
     },
     gameIcon: {
-        borderRadius: 14,
+        borderRadius: isGlass ? 12 : 14,
     },
     badge: {
         position: "absolute",

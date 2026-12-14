@@ -7,7 +7,7 @@ import NeonText from './NeonText';
 import GlassView from './GlassView';
 import QRCodeModal from './QRCodeModal';
 import GameIcon from './GameIcon';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import SocketService from '../services/socket';
 import SoundService from '../services/SoundService';
 import HapticService from '../services/HapticService';
@@ -20,8 +20,9 @@ const WHEEL_COLORS = [
 ];
 
 const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
 
     const [roomId, setRoomId] = useState(initialRoomId || '');
     const [players, setPlayers] = useState([
@@ -212,7 +213,7 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
             onRequestClose={onClose}
         >
             <View style={styles.overlay}>
-                <GlassView style={styles.card}>
+                <GlassView material="sheet" radius={isGlass ? 24 : 22} style={styles.card}>
                     {/* Header with GameIcon */}
                     <View style={styles.header}>
                         <View style={styles.headerLeft}>
@@ -221,13 +222,13 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
                                 <NeonText size={18} weight="bold" color={COLORS.neonPink || '#FF0055'} glow>
                                     SPIN & WIN
                                 </NeonText>
-                                <NeonText size={10} color="#6B7280" style={styles.headerSub}>
+                                <NeonText size={10} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.headerSub}>
                                     LIVE GIVEAWAY WHEEL OF NAMES
                                 </NeonText>
                             </View>
                         </View>
                         <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
-                            <NeonText size={18} color="#9CA3AF">✕</NeonText>
+                            <NeonText size={18} color={isGlass ? COLORS.textSecondary : '#9CA3AF'}>✕</NeonText>
                         </TouchableOpacity>
                     </View>
 
@@ -418,10 +419,10 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.56)' : 'rgba(0, 0, 0, 0.85)',
         justifyContent: 'center',
         alignItems: 'center',
         padding: 16,
@@ -430,7 +431,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         width: '100%',
         maxWidth: 440,
         backgroundColor: 'rgba(17, 24, 39, 0.96)',
-        borderRadius: 22,
+        borderRadius: isGlass ? 24 : 22,
         borderWidth: 1,
         borderColor: 'rgba(255, 0, 85, 0.3)',
         padding: 20,

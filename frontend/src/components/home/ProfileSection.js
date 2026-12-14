@@ -2,7 +2,8 @@ import React, { useMemo, memo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import NeonText from '../NeonText';
-import { useTheme } from '../../context/ThemeContext';
+import GlassView from '../GlassView';
+import { useThemeVisuals } from '../../context/ThemeContext';
 
 const ProfileSection = ({
     avatar,
@@ -13,8 +14,9 @@ const ProfileSection = ({
     onAvatarPress,
     onEditPress,
 }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const isCustomPhoto =
         avatar && typeof avatar === 'string' && avatar.startsWith('data:image');
 
@@ -41,7 +43,7 @@ const ProfileSection = ({
                                 {avatar.emoji}
                             </NeonText>
                         ) : (
-                            <Feather name="user" size={44} color="#8B8FA3" />
+                            <Feather name="user" size={44} color={isGlass ? COLORS.textSecondary : '#8B8FA3'} />
                         )}
                     </View>
                 </View>
@@ -50,25 +52,32 @@ const ProfileSection = ({
             </TouchableOpacity>
 
             {/* Username pill */}
-            <TouchableOpacity style={styles.usernamePill} onPress={onEditPress}>
-                <NeonText
-                    size={16}
-                    weight="bold"
-                    color={COLORS.white}
-                    style={styles.usernameText}
-                    numberOfLines={1}
-                >
-                    {userName || 'GUEST'}
-                </NeonText>
-                <Feather name="edit-2" size={14} color="#8B8FA3" style={styles.editIcon} />
+            <TouchableOpacity onPress={onEditPress} activeOpacity={0.75} style={styles.usernameTouchable}>
+                <GlassView material="control" radius={isGlass ? 999 : 8} style={styles.usernamePill}>
+                    <NeonText
+                        size={16}
+                        weight="bold"
+                        color={COLORS.white}
+                        style={styles.usernameText}
+                        numberOfLines={1}
+                    >
+                        {userName || 'GUEST'}
+                    </NeonText>
+                    <Feather
+                        name="edit-2"
+                        size={14}
+                        color={isGlass ? COLORS.textSecondary : '#8B8FA3'}
+                        style={styles.editIcon}
+                    />
+                </GlassView>
             </TouchableOpacity>
 
             {/* Level & rank */}
             <View style={styles.rankRow}>
-                <NeonText size={13} color="#6B7280" weight="bold">
+                <NeonText size={13} color={isGlass ? COLORS.textMuted : '#6B7280'} weight="bold">
                     LVL {level || 1}
                 </NeonText>
-                <NeonText size={13} color="#6B7280" style={styles.rankDivider}>
+                <NeonText size={13} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.rankDivider}>
                     {'  '}
                 </NeonText>
                 <NeonText size={13} color={COLORS.neonCyan}>
@@ -91,7 +100,7 @@ const getRankTitle = (level) => {
 // Re-export the helper
 ProfileSection.getRankTitle = getRankTitle;
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     container: {
         alignItems: 'center',
         paddingVertical: 24,
@@ -104,15 +113,15 @@ const getStyles = (COLORS) => StyleSheet.create({
         width: 104,
         height: 104,
         borderRadius: 52,
-        borderWidth: 3,
-        borderColor: COLORS.neonCyan,
+        borderWidth: isGlass ? 2 : 3,
+        borderColor: isGlass ? 'rgba(255, 255, 255, 0.36)' : COLORS.neonCyan,
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: COLORS.neonCyan,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.6,
-        shadowRadius: 12,
-        elevation: 8,
+        shadowOpacity: isGlass ? 0 : 0.6,
+        shadowRadius: isGlass ? 0 : 12,
+        elevation: isGlass ? 0 : 8,
     },
     avatarInner: {
         width: 94,
@@ -138,17 +147,19 @@ const getStyles = (COLORS) => StyleSheet.create({
         borderWidth: 3,
         borderColor: COLORS.deepNightBlack,
     },
+    usernameTouchable: {
+        maxWidth: '80%',
+        marginBottom: 8,
+    },
     usernamePill: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255, 255, 255, 0.06)',
-        borderRadius: 8,
+        borderRadius: isGlass ? 999 : 8,
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.15)',
-        paddingHorizontal: 16,
+        paddingHorizontal: isGlass ? 18 : 16,
         paddingVertical: 8,
-        marginBottom: 8,
-        maxWidth: '80%',
     },
     usernameText: {
         letterSpacing: 1.5,

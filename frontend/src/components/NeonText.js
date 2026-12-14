@@ -6,7 +6,7 @@ import {
 import { FONTS } from '../constants/themes';
 import { scaleFontSize } from '../utils/responsive';
 
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 
 /**
  * NeonText Component
@@ -22,8 +22,9 @@ const NeonText = ({
     variant = 'regular', // default, display, arcade
     ...props
 }) => {
-    const { COLORS } = useTheme();
+    const { theme, COLORS } = useThemeVisuals();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const isGlass = Boolean(theme?.isGlass);
     
     // Default color to theme white if not provided
     const finalColor = color || COLORS.white;
@@ -46,6 +47,9 @@ const NeonText = ({
         fontFamily = FONTS.bold;
     }
 
+    const applyGlassHeadingGlow = isGlass && glow && size >= 20;
+    const applyNeonGlow = !isGlass && glow;
+
     const textStyles = [
         styles.text,
         {
@@ -58,7 +62,8 @@ const NeonText = ({
             // On Android, use undefined fontFamily for emoji content to ensure proper rendering
             ...(hasEmoji && Platform.OS === 'android' && { fontFamily: undefined })
         },
-        glow && styles.glow,
+        applyNeonGlow && styles.glow,
+        applyGlassHeadingGlow && styles.glassHeadingGlow,
         style,
     ];
 
@@ -73,6 +78,11 @@ const getStyles = (COLORS) => StyleSheet.create({
         textShadowColor: COLORS.neonCyan,
         textShadowOffset: { width: 0, height: 0 },
         textShadowRadius: 10,
+    },
+    glassHeadingGlow: {
+        textShadowColor: 'rgba(56, 189, 248, 0.35)',
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: 4,
     },
 });
 

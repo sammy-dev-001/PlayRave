@@ -8,6 +8,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import ThemeBackground from '../components/ThemeBackground';
 import NeonText from '../components/NeonText';
 import NeonButton from '../components/NeonButton';
+import GlassView from '../components/GlassView';
 import HeaderIcons from '../components/lobby/HeaderIcons';
 import RoomCodeBanner from '../components/lobby/RoomCodeBanner';
 import CurrentGameCard from '../components/lobby/CurrentGameCard';
@@ -15,13 +16,14 @@ import PlayerList from '../components/lobby/PlayerList';
 import SettingsToggle from '../components/lobby/SettingsToggle';
 import ActionFooter from '../components/lobby/ActionFooter';
 import SocketService from '../services/socket';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import { useGameDisconnectHandler } from '../hooks/useGameDisconnectHandler';
 import { navigateToGame } from '../utils/gameNavigation';
 
 const LobbyScreen = ({ route, navigation }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     
     // Guard against undefined room (e.g. if navigated here from an error boundary without params)
     useEffect(() => {
@@ -394,7 +396,7 @@ const LobbyScreen = ({ route, navigation }) => {
                     activeOpacity={1}
                     onPress={() => setShowShareModal(false)}
                 >
-                    <View style={styles.qrModal}>
+                    <GlassView material="sheet" radius={isGlass ? 24 : 20} style={styles.qrModal}>
                         <NeonText size={20} weight="bold" glow style={styles.qrTitle}>
                             SCAN TO JOIN
                         </NeonText>
@@ -417,21 +419,21 @@ const LobbyScreen = ({ route, navigation }) => {
                         <TouchableOpacity onPress={() => setShowShareModal(false)}>
                             <NeonText size={14} color={COLORS.hotPink}>Close</NeonText>
                         </TouchableOpacity>
-                    </View>
+                    </GlassView>
                 </TouchableOpacity>
             </Modal>
         </View>
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     screen: {
         flex: 1,
         ...Platform.select({
             web: { height: '100%', minHeight: 0, maxHeight: '100%' },
             default: { flex: 1 },
         }),
-        backgroundColor: '#05050A',
+        backgroundColor: isGlass ? 'transparent' : '#05050A',
         paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0,
     },
     safeArea: {
@@ -447,13 +449,13 @@ const getStyles = (COLORS) => StyleSheet.create({
     },
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.9)',
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.72)' : 'rgba(0,0,0,0.9)',
         justifyContent: 'center',
         alignItems: 'center',
     },
     qrModal: {
         backgroundColor: '#1a1a2e',
-        borderRadius: 20,
+        borderRadius: isGlass ? 24 : 20,
         padding: 30,
         alignItems: 'center',
         borderWidth: 2,
@@ -481,15 +483,15 @@ const getStyles = (COLORS) => StyleSheet.create({
         flex: 1,
         alignItems: 'center',
         paddingVertical: 10,
-        borderRadius: 12,
-        borderWidth: 1.5,
-        borderColor: 'rgba(255,255,255,0.12)',
-        backgroundColor: 'rgba(0,0,0,0.25)',
+        borderRadius: isGlass ? 14 : 12,
+        borderWidth: isGlass ? 1 : 1.5,
+        borderColor: isGlass ? COLORS.borderDefault : 'rgba(255,255,255,0.12)',
+        backgroundColor: isGlass ? COLORS.surface : 'rgba(0,0,0,0.25)',
         gap: 2,
     },
     rangePillActive: {
-        borderColor: 'rgba(0,248,255,0.6)',
-        backgroundColor: 'rgba(0,248,255,0.08)',
+        borderColor: isGlass ? 'rgba(56, 189, 248, 0.7)' : 'rgba(0,248,255,0.6)',
+        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : 'rgba(0,248,255,0.08)',
     },
 });
 

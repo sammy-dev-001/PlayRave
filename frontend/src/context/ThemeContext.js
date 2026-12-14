@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { THEME_PRESETS, DEFAULT_THEME, getTheme, getLegacyColors } from '../constants/themes';
 
+const ThemeVisualContext = createContext(null);
 const ThemeContext = createContext(null);
 
 const THEME_STORAGE_KEY = '@playrave_theme';
@@ -29,10 +31,60 @@ export const ThemeProvider = ({ children }) => {
     const [currentThemeId, setCurrentThemeId] = useState(DEFAULT_THEME);
     const [isLoading, setIsLoading] = useState(true);
     const [gameSettings, setGameSettings] = useState(DEFAULT_GAME_SETTINGS);
+    const [reduceTransparency, setReduceTransparency] = useState(false);
+    const [reduceMotion, setReduceMotion] = useState(false);
 
     // Load saved theme on mount
     useEffect(() => {
         loadSavedPreferences();
+    }, []);
+
+    // Track OS accessibility preferences (Reduce Transparency & Reduce Motion)
+    useEffect(() => {
+        let mounted = true;
+        const cleanups = [];
+
+        if (Platform.OS === 'web') {
+            if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+                const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+                const transparencyQuery = window.matchMedia('(prefers-reduced-transparency: reduce)');
+                setReduceMotion(Boolean(motionQuery.matches));
+                setReduceTransparency(Boolean(transparencyQuery.matches));
+
+                const onMotionChange = (e) => mounted && setReduceMotion(Boolean(e.matches));
+                const onTransparencyChange = (e) => mounted && setReduceTransparency(Boolean(e.matches));
+
+                if (motionQuery.addEventListener) {
+                    motionQuery.addEventListener('change', onMotionChange);
+                    cleanups.push(() => motionQuery.removeEventListener('change', onMotionChange));
+                }
+                if (transparencyQuery.addEventListener) {
+                    transparencyQuery.addEventListener('change', onTransparencyChange);
+                    cleanups.push(() => transparencyQuery.removeEventListener('change', onTransparencyChange));
+                }
+            }
+        } else {
+            AccessibilityInfo.isReduceMotionEnabled?.()
+                .then((val) => mounted && setReduceMotion(Boolean(val)))
+                .catch(() => {});
+            AccessibilityInfo.isReduceTransparencyEnabled?.()
+                .then((val) => mounted && setReduceTransparency(Boolean(val)))
+                .catch(() => {});
+
+            const motionSub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (val) => {
+                if (mounted) setReduceMotion(Boolean(val));
+            });
+            const transparencySub = AccessibilityInfo.addEventListener?.('reduceTransparencyChanged', (val) => {
+                if (mounted) setReduceTransparency(Boolean(val));
+            });
+            if (motionSub?.remove) cleanups.push(() => motionSub.remove());
+            if (transparencySub?.remove) cleanups.push(() => transparencySub.remove());
+        }
+
+        return () => {
+            mounted = false;
+            cleanups.forEach((fn) => fn());
+        };
     }, []);
 
     const loadSavedPreferences = async () => {
@@ -108,9 +160,26 @@ export const ThemeProvider = ({ children }) => {
             id: t.id,
             name: t.name,
             emoji: t.emoji,
-            preview: t.colors.primary
+            preview: t.colors.primary,
+            isGlass: Boolean(t.isGlass),
         })),
         []);
+
+    const accessibility = useMemo(() => ({
+        reduceTransparency,
+        reduceMotion,
+    }), [reduceTransparency, reduceMotion]);
+
+    // Visual-only context prevents gameSettings updates (timers/audio) from re-rendering GlassView/ThemeBackground
+    const visualValue = useMemo(() => ({
+        theme,
+        currentThemeId,
+        COLORS,
+        isLoading,
+        reduceTransparency,
+        reduceMotion,
+        accessibility,
+    }), [theme, currentThemeId, COLORS, isLoading, reduceTransparency, reduceMotion, accessibility]);
 
     const value = useMemo(() => ({
         // Theme
@@ -120,18 +189,45 @@ export const ThemeProvider = ({ children }) => {
         availableThemes,
         COLORS,
         isLoading,
+        reduceTransparency,
+        reduceMotion,
+        accessibility,
 
         // Game Settings
         gameSettings,
         updateGameSettings,
         getGameSettings,
-    }), [theme, currentThemeId, setTheme, availableThemes, COLORS, isLoading, gameSettings, updateGameSettings, getGameSettings]);
+    }), [
+        theme,
+        currentThemeId,
+        setTheme,
+        availableThemes,
+        COLORS,
+        isLoading,
+        reduceTransparency,
+        reduceMotion,
+        accessibility,
+        gameSettings,
+        updateGameSettings,
+        getGameSettings,
+    ]);
 
     return (
-        <ThemeContext.Provider value={value}>
-            {children}
-        </ThemeContext.Provider>
+        <ThemeVisualContext.Provider value={visualValue}>
+            <ThemeContext.Provider value={value}>
+                {children}
+            </ThemeContext.Provider>
+        </ThemeVisualContext.Provider>
     );
+};
+
+// High-frequency hook for purely visual primitives (does not re-render on gameSettings changes)
+export const useThemeVisuals = () => {
+    const context = useContext(ThemeVisualContext);
+    if (!context) {
+        throw new Error('useThemeVisuals must be used within a ThemeProvider');
+    }
+    return context;
 };
 
 // Custom hook to use theme
@@ -145,7 +241,7 @@ export const useTheme = () => {
 
 // Hook for just colors (convenience)
 export const useColors = () => {
-    const { theme } = useTheme();
+    const { theme } = useThemeVisuals();
     return theme.colors;
 };
 

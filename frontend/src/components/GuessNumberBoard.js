@@ -270,6 +270,7 @@ const GuessNumberBoard = ({
 
             {/* ── Boundary Display ───────────────────────────────────────── */}
             <GlassView
+                material="content"
                 variant="primary"
                 style={[
                     styles.boundsCard,
@@ -415,7 +416,7 @@ const GuessNumberBoard = ({
                 </View>
 
                 <Animated.View style={[styles.displayWrapper, { transform: [{ translateX: shakeAnim }, { scale: scaleAnim }] }]}>
-                    <GlassView style={[styles.inputDisplay, { borderColor: COLORS.borderDefault }]}>
+                    <GlassView material="content" style={[styles.inputDisplay, { borderColor: COLORS.borderDefault }]}>
                         {digits ? (
                             <NeonText variant="arcade" size={32} color={COLORS.white} glow>
                                 {digits}
@@ -443,7 +444,7 @@ const GuessNumberBoard = ({
                     </View>
                 )}
 
-                <GlassView style={[styles.numpadContainer, { borderColor: COLORS.borderDefault }]}>
+                <GlassView material="content" style={[styles.numpadContainer, { borderColor: COLORS.borderDefault }]}>
                     {NUMPAD_KEYS.map((row, rowIdx) => (
                         <View key={rowIdx} style={styles.numpadRow}>
                             {row.map(key => (
@@ -463,7 +464,7 @@ const GuessNumberBoard = ({
             </View>
         ) : (
             <View style={styles.waitingSection}>
-                <GlassView style={[styles.waitingCard, { borderColor: COLORS.electricPurple }]}>
+                <GlassView material="content" style={[styles.waitingCard, { borderColor: COLORS.electricPurple }]}>
                     <NeonText variant="display" size={18} color={COLORS.electricPurple} glow style={styles.waitingText}>
                         Wait for your turn!
                     </NeonText>

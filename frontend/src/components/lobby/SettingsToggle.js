@@ -1,19 +1,21 @@
 import React, { useMemo, memo } from 'react';
 import { View, StyleSheet, Switch } from 'react-native';
 import NeonText from '../NeonText';
-import { useTheme } from '../../context/ThemeContext';
+import GlassView from '../GlassView';
+import { useThemeVisuals } from '../../context/ThemeContext';
 
 const SettingsToggle = ({ value, onValueChange, label, subtitle }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     return (
-        <View style={styles.container}>
+        <GlassView material="content" radius={isGlass ? 18 : 14} style={styles.container}>
             <View style={styles.textBlock}>
                 <NeonText size={15} weight="bold" color={COLORS.white}>
                     {label}
                 </NeonText>
                 {subtitle && (
-                    <NeonText size={11} color="#6B7280" style={styles.subtitle}>
+                    <NeonText size={11} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.subtitle}>
                         {subtitle}
                     </NeonText>
                 )}
@@ -25,17 +27,17 @@ const SettingsToggle = ({ value, onValueChange, label, subtitle }) => {
                 thumbColor={value ? COLORS.white : '#f4f3f4'}
                 ios_backgroundColor="#3e3e3e"
             />
-        </View>
+        </GlassView>
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     container: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         backgroundColor: 'rgba(17, 24, 39, 0.8)',
-        borderRadius: 14,
+        borderRadius: isGlass ? 18 : 14,
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.08)',
         marginHorizontal: 20,

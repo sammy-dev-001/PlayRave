@@ -4,17 +4,20 @@ import {
     Platform
 } from 'react-native';
 import NeonText from '../NeonText';
-import { useTheme } from '../../context/ThemeContext';
+import { useThemeVisuals } from '../../context/ThemeContext';
 import HapticService from '../../services/HapticService';
 import SoundService from '../../services/SoundService';
 import GlassView from '../GlassView';
 
 const ModeCard = ({ title, subtitle, onPress }) => {
-    const { COLORS, theme } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme, reduceMotion } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.95,
             useNativeDriver: Platform.OS !== 'web',
@@ -23,6 +26,7 @@ const ModeCard = ({ title, subtitle, onPress }) => {
     };
 
     const handlePressOut = () => {
+        if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
             useNativeDriver: Platform.OS !== 'web',
@@ -42,17 +46,17 @@ const ModeCard = ({ title, subtitle, onPress }) => {
             onPress={handlePress}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
-            activeOpacity={1}
+            activeOpacity={reduceMotion ? 0.85 : 1}
             style={styles.cardTouchable}
         >
-            <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-                <GlassView style={[styles.modeCard, theme?.isGlass && { backgroundColor: 'transparent', borderWidth: 0 }]}>
+            <Animated.View style={!reduceMotion && { transform: [{ scale: scaleAnim }] }}>
+                <GlassView material="content" radius={isGlass ? 18 : 14} style={styles.modeCard}>
                     <NeonText size={16} weight="bold" color={COLORS.white}>
-                    {title}
-                </NeonText>
-                <NeonText size={10} color="#6B7280" style={styles.subtitle}>
-                    {subtitle}
-                </NeonText>
+                        {title}
+                    </NeonText>
+                    <NeonText size={10} color={(isGlass || isLight) ? COLORS.textMuted : '#6B7280'} style={styles.subtitle}>
+                        {subtitle}
+                    </NeonText>
                 </GlassView>
             </Animated.View>
         </TouchableOpacity>
@@ -60,14 +64,16 @@ const ModeCard = ({ title, subtitle, onPress }) => {
 };
 
 const SecondaryModes = ({ onLocalPress, onLANPress }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     return (
         <View style={styles.container}>
             <NeonText
                 size={12}
                 weight="bold"
-                color="#6B7280"
+                color={(isGlass || isLight) ? COLORS.textMuted : '#6B7280'}
                 style={styles.sectionTitle}
             >
                 SECONDARY MODES
@@ -89,10 +95,13 @@ const SecondaryModes = ({ onLocalPress, onLANPress }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
     container: {
         paddingHorizontal: 20,
         marginTop: 24,
+        maxWidth: 720,
+        width: '100%',
+        alignSelf: 'center',
     },
     sectionTitle: {
         letterSpacing: 2,
@@ -106,10 +115,10 @@ const getStyles = (COLORS) => StyleSheet.create({
         flex: 1,
     },
     modeCard: {
-        backgroundColor: 'rgba(17, 24, 39, 0.8)',
-        borderRadius: 14,
+        backgroundColor: isLight ? '#FFFFFF' : 'rgba(17, 24, 39, 0.8)',
+        borderRadius: isGlass ? 18 : 14,
         borderWidth: 1,
-        borderColor: COLORS.surfaceLight,
+        borderColor: isLight ? 'rgba(15, 23, 42, 0.12)' : COLORS.surfaceLight,
         paddingVertical: 22,
         paddingHorizontal: 16,
         alignItems: 'center',

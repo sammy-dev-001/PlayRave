@@ -9,13 +9,11 @@ import {
     Platform,
     Dimensions,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NeonText from './NeonText';
 import GlassView from './GlassView';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 
 // Quick reaction emojis
 const QUICK_REACTIONS = ['😂', '🔥', '👏', '😮', '💀', '❤️', '🎉', '😭'];
@@ -30,7 +28,7 @@ const LiveChat = ({
     keyboardHeight = 0,
     bottomOffset = null,
 }) => {
-    const { COLORS } = useTheme();
+    const { COLORS } = useThemeVisuals();
     const insets = useSafeAreaInsets();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const [inputText, setInputText] = useState('');
@@ -167,7 +165,7 @@ const LiveChat = ({
                     activeOpacity={0.8}
                     style={{ alignItems: 'center' }}
                 >
-                    <GlassView style={styles.minimizedChat} variant="primary">
+                    <GlassView material="navigation" style={styles.minimizedChat} variant="primary" radius={28}>
                         <Ionicons name="chatbubble-outline" size={28} color={COLORS.white} />
                         {messages.length > 0 && (
                             <View style={styles.badge}>
@@ -192,36 +190,7 @@ const LiveChat = ({
     const chatHeight = Math.min(defaultChatHeight, Math.max(180, maxAvailableHeight));
 
     return (
-        <View style={[styles.chatWindow, { height: chatHeight }]}>
-            {/* 1. Frosted blur base */}
-            <BlurView
-                intensity={Platform.OS === 'ios' ? 70 : 85}
-                tint="dark"
-                experimentalBlurMethod="dimezisBlurView"
-                style={StyleSheet.absoluteFill}
-            />
-
-            {/* 2. Rich dark tinted glass wash for contrast & frostiness */}
-            <View style={[StyleSheet.absoluteFill, styles.tintedGel]} />
-
-            {/* 3. Subtle diagonal glass sheen */}
-            <LinearGradient
-                colors={[
-                    'rgba(255,255,255,0.14)',
-                    'rgba(255,255,255,0.04)',
-                    'rgba(255,255,255,0.00)',
-                    'rgba(255,255,255,0.03)',
-                ]}
-                locations={[0, 0.35, 0.65, 1]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-                pointerEvents="none"
-            />
-
-            {/* 4. Top specular highlight line */}
-            <View style={styles.specularEdge} pointerEvents="none" />
-
+        <GlassView forceGlass material="sheet" radius={20} style={[styles.chatWindow, { height: chatHeight }]}>
             {/* Header */}
             <View style={styles.header}>
                 <View style={styles.headerTitleRow}>
@@ -309,12 +278,12 @@ const LiveChat = ({
                     <Ionicons 
                         name="send" 
                         size={15} 
-                        color={inputText.trim() ? '#000' : 'rgba(255,255,255,0.3)'} 
+                        color={inputText.trim() ? COLORS.onAccent : 'rgba(255,255,255,0.3)'} 
                         style={{ marginLeft: 2 }}
                     />
                 </TouchableOpacity>
             </View>
-        </View>
+        </GlassView>
     );
 };
 
@@ -324,8 +293,8 @@ const getStyles = (COLORS) => StyleSheet.create({
         borderRadius: 20,
         overflow: 'hidden',
         borderWidth: 1.5,
-        borderColor: 'rgba(0, 194, 255, 0.35)', // Sleek glowing cyan/glass border
-        backgroundColor: 'rgba(15, 12, 28, 0.90)', // Dark frosty tinted gel fallback
+        borderColor: 'rgba(0, 194, 255, 0.35)',
+        backgroundColor: 'rgba(15, 12, 28, 0.90)',
         ...Platform.select({
             ios: {
                 shadowColor: '#000',
@@ -333,22 +302,11 @@ const getStyles = (COLORS) => StyleSheet.create({
                 shadowOpacity: 0.45,
                 shadowRadius: 18,
             },
-            android: { elevation: 12 },
+            android: { elevation: 0 },
             web: {
-                boxShadow: '0 10px 35px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.3)',
+                boxShadow: '0 10px 35px rgba(0,0,0,0.5)',
             },
         }),
-    },
-    tintedGel: {
-        backgroundColor: 'rgba(15, 12, 28, 0.82)',
-    },
-    specularEdge: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        height: 2,
-        backgroundColor: 'rgba(255, 255, 255, 0.5)',
     },
     header: {
         flexDirection: 'row',

@@ -403,7 +403,7 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
             onRequestClose={onClose}
         >
             <View style={styles.overlay}>
-                <GlassView style={styles.card}>
+                <GlassView material="sheet" radius={24} style={styles.card}>
                     {/* Header with Game Icon */}
                     <View style={styles.header}>
                         <View style={styles.headerLeft}>
@@ -412,13 +412,13 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
                                 <NeonText size={18} weight="bold" color={COLORS.neonCyan} glow>
                                     LIVE AUDIENCE POLL
                                 </NeonText>
-                                <NeonText size={10} color="#6B7280" style={styles.headerSub}>
+                                <NeonText size={10} color={COLORS.textMuted} style={styles.headerSub}>
                                     REAL-TIME BAR CHART VOTING
                                 </NeonText>
                             </View>
                         </View>
                         <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
-                            <NeonText size={18} color="#9CA3AF">✕</NeonText>
+                            <NeonText size={18} color={COLORS.textSecondary}>✕</NeonText>
                         </TouchableOpacity>
                     </View>
 
@@ -694,7 +694,7 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
 const getStyles = (COLORS) => StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
+        backgroundColor: 'rgba(4, 8, 18, 0.62)',
         justifyContent: 'center',
         alignItems: 'center',
         padding: 16,
@@ -703,7 +703,7 @@ const getStyles = (COLORS) => StyleSheet.create({
         width: '100%',
         maxWidth: 440,
         backgroundColor: 'rgba(17, 24, 39, 0.96)',
-        borderRadius: 22,
+        borderRadius: 24,
         borderWidth: 1,
         borderColor: 'rgba(0, 240, 255, 0.25)',
         padding: 20,

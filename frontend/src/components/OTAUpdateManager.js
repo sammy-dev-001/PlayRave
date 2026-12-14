@@ -21,8 +21,12 @@ import { Platform, AppState, View, TouchableOpacity, StyleSheet } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import NeonText from './NeonText';
+import GlassView from './GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
 
 export const OTAUpdateManager = ({ children }) => {
+    const { theme, COLORS } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const [updateReady, setUpdateReady] = useState(false);
     const [reloading, setReloading] = useState(false);
     const inFlightRef = useRef(false);
@@ -78,13 +82,18 @@ export const OTAUpdateManager = ({ children }) => {
                     pointerEvents="box-none"
                     style={[styles.bannerWrapper, { top: Math.max(insets.top, 12) + 8 }]}
                 >
-                    <View style={styles.banner}>
+                    <GlassView
+                        material="navigation"
+                        variant="primary"
+                        radius={999}
+                        style={styles.banner}
+                    >
                         <TouchableOpacity
                             style={styles.bannerTapArea}
                             activeOpacity={0.85}
                             onPress={handleReload}
                         >
-                            <NeonText size={13} weight="bold" color="#00F0FF">
+                            <NeonText size={13} weight="bold" color={isGlass ? COLORS.primary : '#00F0FF'}>
                                 {reloading ? '⚡ Restarting...' : '⚡ Update ready — Restart'}
                             </NeonText>
                         </TouchableOpacity>
@@ -93,9 +102,9 @@ export const OTAUpdateManager = ({ children }) => {
                             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                             onPress={() => setUpdateReady(false)}
                         >
-                            <NeonText size={13} color="#94A3B8">✕</NeonText>
+                            <NeonText size={13} color={isGlass ? COLORS.textMuted : '#94A3B8'}>✕</NeonText>
                         </TouchableOpacity>
-                    </View>
+                    </GlassView>
                 </View>
             )}
         </>

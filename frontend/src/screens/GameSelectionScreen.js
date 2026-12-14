@@ -4,8 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import GameGridCard from '../components/GameGridCard';
+import GlassView from '../components/GlassView';
 import SocketService from '../services/socket';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import { OnlineGamesRegistry } from '../data/GameRegistry';
 import SmartGameRecommendations from '../components/SmartRecommendations';
 
@@ -18,7 +19,8 @@ const getGameCategories = (COLORS) => ({
 
 const GameSelectionScreen = ({ route, navigation }) => {
     const { room, playerName } = route.params;
-    const { COLORS } = useTheme();
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const { width: SCREEN_WIDTH } = useWindowDimensions();
     const isDesktop = SCREEN_WIDTH > 768;
     const containerPadding = SCREEN_WIDTH < 375 ? 12 : SCREEN_WIDTH >= 768 ? 32 : 20;
@@ -68,39 +70,47 @@ const GameSelectionScreen = ({ route, navigation }) => {
         />
     );
 
-    const renderCategoryTab = (id, name, icon, color) => (
-        <TouchableOpacity
-            key={id}
-            style={[
-                styles.categoryTab,
-                selectedCategory === id && { backgroundColor: color + '33', borderColor: color }
-            ]}
-            onPress={() => setSelectedCategory(id)}
-        >
-            <Ionicons name={icon} size={18} color={selectedCategory === id ? color : '#777'} />
-            <NeonText size={12} color={selectedCategory === id ? color : '#777'} weight={selectedCategory === id ? 'bold' : 'normal'}>
-                {name}
-            </NeonText>
-        </TouchableOpacity>
-    );
+    const renderCategoryTab = (id, name, icon, color) => {
+        const active = selectedCategory === id;
+        const inactiveColor = isGlass ? COLORS.textMuted : '#777';
+        return (
+            <TouchableOpacity
+                key={id}
+                style={[
+                    styles.categoryTab,
+                    isGlass && styles.glassCategoryTab,
+                    active && {
+                        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : color + '33',
+                        borderColor: isGlass ? color : color,
+                    },
+                ]}
+                onPress={() => setSelectedCategory(id)}
+            >
+                <Ionicons name={icon} size={18} color={active ? color : inactiveColor} />
+                <NeonText size={12} color={active ? color : inactiveColor} weight={active ? 'bold' : 'normal'}>
+                    {name}
+                </NeonText>
+            </TouchableOpacity>
+        );
+    };
 
     return (
         <NeonContainer showBackButton scrollable>
             <View style={styles.header}>
                 <NeonText size={32} weight="bold" glow variant="display">GAME ARCADE</NeonText>
-                <NeonText size={14} color="#777">Experience the rave</NeonText>
+                <NeonText size={14} color={isGlass ? COLORS.textMuted : '#777'}>Experience the rave</NeonText>
             </View>
 
-            <View style={styles.searchContainer}>
-                <Ionicons name="search" size={18} color="#555" style={{ marginRight: 10 }} />
+            <GlassView material="control" radius={isGlass ? 16 : 12} style={[styles.searchContainer, isGlass && styles.glassSearchContainer]}>
+                <Ionicons name="search" size={18} color={isGlass ? COLORS.textMuted : '#555'} style={{ marginRight: 10 }} />
                 <TextInput
                     style={styles.searchInput}
                     placeholder="Find a game..."
-                    placeholderTextColor="#555"
+                    placeholderTextColor={isGlass ? COLORS.textMuted : '#555'}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                 />
-            </View>
+            </GlassView>
 
             <SmartGameRecommendations 
                 playerCount={Math.max(2, room?.players ? Object.keys(room.players).length : 2)}
@@ -145,6 +155,10 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: 'rgba(255,255,255,0.1)',
     },
+    glassSearchContainer: {
+        borderRadius: 16,
+        marginHorizontal: 0,
+    },
     searchInput: { flex: 1, color: '#fff', fontSize: 14, ...(Platform.OS === 'web' && { outlineStyle: 'none' }) },
     categoryScroll: { maxHeight: 45, marginBottom: 20 },
     categoryTab: {
@@ -156,6 +170,10 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: 'rgba(255,255,255,0.1)',
         gap: 6,
+    },
+    glassCategoryTab: {
+        backgroundColor: 'rgba(20, 29, 52, 0.56)',
+        borderColor: 'rgba(255,255,255,0.18)',
     },
     gameGrid: {
         flexDirection: 'row',

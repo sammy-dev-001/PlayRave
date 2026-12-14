@@ -2,7 +2,8 @@ import React, { useMemo, memo } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import NeonText from '../NeonText';
 import GameIcon from '../GameIcon';
-import { useTheme } from '../../context/ThemeContext';
+import GlassView from '../GlassView';
+import { useThemeVisuals } from '../../context/ThemeContext';
 
 // Pretty name lookup
 const GAME_NAMES = {
@@ -74,23 +75,24 @@ const GAME_DESCRIPTIONS = {
 };
 
 const CurrentGameCard = ({ gameId, isHost, onChangeGame }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
     const gameName = GAME_NAMES[gameId] || gameId || 'No Game Selected';
     const gameDesc = GAME_DESCRIPTIONS[gameId] || 'Get ready to play!';
 
     return (
-        <View style={styles.card}>
+        <GlassView material="content" radius={isGlass ? 18 : 14} style={styles.card}>
             <View style={styles.left}>
                 <GameIcon gameId={gameId} size={44} style={styles.icon} />
                 <View style={styles.textBlock}>
-                    <NeonText size={10} color="#6B7280" weight="bold" style={styles.label}>
+                    <NeonText size={10} color={isGlass ? COLORS.textMuted : '#6B7280'} weight="bold" style={styles.label}>
                         CURRENT GAME
                     </NeonText>
                     <NeonText size={16} weight="bold" color={COLORS.white} numberOfLines={1}>
                         {gameName}
                     </NeonText>
-                    <NeonText size={12} color="#9CA3AF" numberOfLines={1} style={{ marginTop: 2 }}>
+                    <NeonText size={12} color={isGlass ? COLORS.textSecondary : '#9CA3AF'} numberOfLines={1} style={{ marginTop: 2 }}>
                         {gameDesc}
                     </NeonText>
                 </View>
@@ -103,17 +105,17 @@ const CurrentGameCard = ({ gameId, isHost, onChangeGame }) => {
                     </NeonText>
                 </TouchableOpacity>
             )}
-        </View>
+        </GlassView>
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, isGlass) => StyleSheet.create({
     card: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         backgroundColor: 'rgba(17, 24, 39, 0.8)',
-        borderRadius: 14,
+        borderRadius: isGlass ? 18 : 14,
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.08)',
         marginHorizontal: 20,

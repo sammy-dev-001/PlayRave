@@ -2,11 +2,13 @@ import React, { useState, useEffect, useMemo, memo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
+import GlassView from '../GlassView';
 import SoundService from '../../services/SoundService';
-import { useTheme } from '../../context/ThemeContext';
+import { useThemeVisuals } from '../../context/ThemeContext';
 
 const TopHeader = ({ onSettingsPress, onProfilePress, isAuthenticated }) => {
-    const { COLORS } = useTheme();
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const [isSoundMuted, setIsSoundMuted] = useState(SoundService.getMuted());
     const [isMusicMuted, setIsMusicMuted] = useState(SoundService.getMusicMuted());
@@ -27,6 +29,33 @@ const TopHeader = ({ onSettingsPress, onProfilePress, isAuthenticated }) => {
         setIsSoundMuted(newMuted);
     };
 
+    const mutedColor = isGlass ? COLORS.textDarkMuted : '#555';
+    const settingsColor = isGlass ? COLORS.textSecondary : '#8B8FA3';
+
+    const iconControls = (
+        <>
+            <TouchableOpacity style={styles.iconBtn} onPress={handleToggleMusic} accessibilityLabel="Toggle music">
+                <Ionicons
+                    name={isMusicMuted ? 'musical-note' : 'musical-notes'}
+                    size={20}
+                    color={isMusicMuted ? mutedColor : COLORS.neonCyan}
+                />
+            </TouchableOpacity>
+            {isGlass && <View style={styles.pillDivider} />}
+            <TouchableOpacity style={styles.iconBtn} onPress={handleToggleSound} accessibilityLabel="Toggle sound effects">
+                <Ionicons
+                    name={isSoundMuted ? 'volume-mute' : 'volume-high'}
+                    size={20}
+                    color={isSoundMuted ? mutedColor : COLORS.limeGlow}
+                />
+            </TouchableOpacity>
+            {isGlass && <View style={styles.pillDivider} />}
+            <TouchableOpacity style={styles.iconBtn} onPress={onSettingsPress} accessibilityLabel="Open settings">
+                <Ionicons name="settings-sharp" size={20} color={settingsColor} />
+            </TouchableOpacity>
+        </>
+    );
+
     return (
         <View style={styles.container}>
             {/* Left: Logo */}
@@ -41,26 +70,16 @@ const TopHeader = ({ onSettingsPress, onProfilePress, isAuthenticated }) => {
                 </NeonText>
             </View>
 
-            {/* Right: Icons */}
-            <View style={styles.iconsRow}>
-                <TouchableOpacity style={styles.iconBtn} onPress={handleToggleMusic}>
-                    <Ionicons
-                        name={isMusicMuted ? 'musical-note' : 'musical-notes'}
-                        size={20}
-                        color={isMusicMuted ? '#555' : COLORS.neonCyan}
-                    />
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.iconBtn} onPress={handleToggleSound}>
-                    <Ionicons
-                        name={isSoundMuted ? 'volume-mute' : 'volume-high'}
-                        size={20}
-                        color={isSoundMuted ? '#555' : COLORS.limeGlow}
-                    />
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.iconBtn} onPress={onSettingsPress}>
-                    <Ionicons name="settings-sharp" size={20} color="#8B8FA3" />
-                </TouchableOpacity>
-            </View>
+            {/* Right: Grouped Liquid Glass capsule in glass theme, flat icons in others */}
+            {isGlass ? (
+                <GlassView material="navigation" radius={21} style={styles.glassPill}>
+                    {iconControls}
+                </GlassView>
+            ) : (
+                <View style={styles.iconsRow}>
+                    {iconControls}
+                </View>
+            )}
         </View>
     );
 };
@@ -91,6 +110,19 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
+    },
+    glassPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderRadius: 21,
+        height: 42,
+        paddingHorizontal: 6,
+        gap: 2,
+    },
+    pillDivider: {
+        width: StyleSheet.hairlineWidth,
+        height: 18,
+        backgroundColor: 'rgba(255, 255, 255, 0.16)',
     },
     iconBtn: {
         width: 36,

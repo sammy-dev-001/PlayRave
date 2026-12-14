@@ -3,8 +3,9 @@ import { View, StyleSheet, ScrollView, TouchableOpacity, TextInput, Platform, us
 import { Ionicons } from '@expo/vector-icons';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import GameGridCard from '../components/GameGridCard';
+import GlassView from '../components/GlassView';
 import { LocalGamesRegistry } from '../data/GameRegistry';
 
 const getGameCategories = (COLORS) => ({
@@ -22,7 +23,8 @@ const SINGLE_PLAYER_ONLY_GAMES = ['scrabble', 'whot-ai'];
 const TWO_PLAYER_HEAD_TO_HEAD_GAMES = ['tic-tac-toe', 'connect-four', 'checkers'];
 
 const LocalGameSelectionScreen = ({ route, navigation }) => {
-    const { COLORS } = useTheme();
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const { width: SCREEN_WIDTH } = useWindowDimensions();
     const isDesktop = SCREEN_WIDTH > 768;
     const containerPadding = SCREEN_WIDTH < 375 ? 12 : SCREEN_WIDTH >= 768 ? 32 : 20;
@@ -71,21 +73,29 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
         }
     };
 
-    const renderCategoryTab = (id, name, icon, color) => (
-        <TouchableOpacity
-            key={id}
-            style={[
-                styles.categoryTab,
-                selectedCategory === id && { backgroundColor: color + '33', borderColor: color }
-            ]}
-            onPress={() => setSelectedCategory(id)}
-        >
-            <Ionicons name={icon} size={18} color={selectedCategory === id ? color : '#777'} />
-            <NeonText size={12} color={selectedCategory === id ? color : '#777'} weight={selectedCategory === id ? 'bold' : 'normal'}>
-                {name}
-            </NeonText>
-        </TouchableOpacity>
-    );
+    const renderCategoryTab = (id, name, icon, color) => {
+        const active = selectedCategory === id;
+        const inactiveColor = isGlass ? COLORS.textMuted : '#777';
+        return (
+            <TouchableOpacity
+                key={id}
+                style={[
+                    styles.categoryTab,
+                    isGlass && styles.glassCategoryTab,
+                    active && {
+                        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : color + '33',
+                        borderColor: color,
+                    },
+                ]}
+                onPress={() => setSelectedCategory(id)}
+            >
+                <Ionicons name={icon} size={18} color={active ? color : inactiveColor} />
+                <NeonText size={12} color={active ? color : inactiveColor} weight={active ? 'bold' : 'normal'}>
+                    {name}
+                </NeonText>
+            </TouchableOpacity>
+        );
+    };
 
     const renderGameCard = (game) => {
         const badgeText = game.maxPlayers === 1 || (isSinglePlayer && game.singlePlayerRouteComponent)
@@ -115,16 +125,16 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
                 }
             </View>
 
-            <View style={styles.searchContainer}>
-                <Ionicons name="search" size={18} color="#555" style={{ marginRight: 10 }} />
+            <GlassView material="control" radius={isGlass ? 16 : 12} style={[styles.searchContainer, isGlass && styles.glassSearchContainer]}>
+                <Ionicons name="search" size={18} color={isGlass ? COLORS.textMuted : '#555'} style={{ marginRight: 10 }} />
                 <TextInput
                     style={styles.searchInput}
                     placeholder="Find a game..."
-                    placeholderTextColor="#555"
+                    placeholderTextColor={isGlass ? COLORS.textMuted : '#555'}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                 />
-            </View>
+            </GlassView>
 
             <ScrollView
                 horizontal
@@ -160,6 +170,10 @@ const getStyles = (COLORS) => StyleSheet.create({
         borderWidth: 1,
         borderColor: 'rgba(255,255,255,0.1)',
     },
+    glassSearchContainer: {
+        borderRadius: 16,
+        marginHorizontal: 0,
+    },
     searchInput: { flex: 1, color: '#fff', fontSize: 14, ...(Platform.OS === 'web' && { outlineStyle: 'none' }) },
     header: {
         alignItems: 'center',
@@ -176,6 +190,10 @@ const getStyles = (COLORS) => StyleSheet.create({
         borderWidth: 1,
         borderColor: 'rgba(255,255,255,0.1)',
         gap: 6,
+    },
+    glassCategoryTab: {
+        backgroundColor: 'rgba(20, 29, 52, 0.56)',
+        borderColor: 'rgba(255,255,255,0.18)',
     },
     gameGrid: {
         flexDirection: 'row',

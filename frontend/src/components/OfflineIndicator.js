@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 import NeonText from './NeonText';
-import { useTheme } from '../context/ThemeContext';
+import GlassView from './GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
 
 const OfflineIndicator = () => {
-    const { COLORS } = useTheme();
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const [isOnline, setIsOnline] = useState(true);
     const [showIndicator, setShowIndicator] = useState(false);
@@ -47,19 +49,25 @@ const OfflineIndicator = () => {
     if (!showIndicator) return null;
 
     return (
-        <View style={[
-            styles.container,
-            isOnline ? styles.online : styles.offline
-        ]}>
+        <GlassView
+            material="navigation"
+            variant={isOnline ? 'success' : 'danger'}
+            radius={isGlass ? 999 : 8}
+            style={[
+                styles.container,
+                !isGlass && (isOnline ? styles.online : styles.offline),
+                isGlass && styles.glassContainer,
+            ]}
+        >
             <NeonText size={12} color={COLORS.white} weight="bold">
                 {isOnline ? '✓ Back Online' : '⚠ Offline Mode'}
             </NeonText>
             {!isOnline && (
-                <NeonText size={10} color={COLORS.white} style={{ marginTop: 2 }}>
+                <NeonText size={10} color={COLORS.textSecondary} style={{ marginTop: 2 }}>
                     Some features may be limited
                 </NeonText>
             )}
-        </View>
+        </GlassView>
     );
 };
 
@@ -79,6 +87,11 @@ const getStyles = (COLORS) => StyleSheet.create({
         shadowOpacity: 0.5,
         shadowRadius: 4,
         elevation: 5,
+    },
+    glassContainer: {
+        borderRadius: 999,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
     },
     online: {
         backgroundColor: COLORS.limeGlow,
