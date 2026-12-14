@@ -13,7 +13,15 @@ import { useThemeVisuals } from '../context/ThemeContext';
  * When the Liquid Glass theme is active, applies calm smoked glass surfaces
  * with a crisp optical rim and zero Android blur for 60fps grid scrolling.
  */
-const GameGridCard = ({ game, badgeText, cardWidth, onPress, disabled = false }) => {
+const GameGridCard = ({
+    game,
+    badgeText,
+    cardWidth,
+    onPress,
+    disabled = false,
+    isFavorite = false,
+    onToggleFavorite,
+}) => {
     const { theme, COLORS } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
     const contentMat = theme?.materials?.content;
@@ -42,6 +50,24 @@ const GameGridCard = ({ game, badgeText, cardWidth, onPress, disabled = false })
                     resizeMode="cover"
                     style={styles.artworkImage}
                 />
+                {onToggleFavorite ? (
+                    <Pressable
+                        style={[styles.favoriteBtn, isGlass && styles.glassCornerBadge]}
+                        onPress={(e) => {
+                            e?.stopPropagation?.();
+                            onToggleFavorite(game.id);
+                        }}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={isFavorite ? `Remove ${game.name} from favorites` : `Add ${game.name} to favorites`}
+                    >
+                        <Ionicons
+                            name={isFavorite ? 'heart' : 'heart-outline'}
+                            size={13}
+                            color={isFavorite ? (COLORS.hotPink || '#FF4D79') : (isGlass ? COLORS.textSecondary : '#E2E8F0')}
+                        />
+                    </Pressable>
+                ) : null}
                 {badgeText ? (
                     <View style={[styles.cornerBadge, isGlass && styles.glassCornerBadge]} pointerEvents="none">
                         <Ionicons name="people" size={10} color={isGlass ? COLORS.neonCyan : '#00F8FF'} />
@@ -54,11 +80,11 @@ const GameGridCard = ({ game, badgeText, cardWidth, onPress, disabled = false })
 
             <View style={[styles.cardFooter, isGlass && styles.glassCardFooter]}>
                 <NeonText
-                    size={Platform.OS === 'web' ? 10.5 : 12}
+                    size={Platform.OS === 'web' ? 11 : 12}
                     weight="bold"
                     color={isGlass ? COLORS.textPrimary : '#FFFFFF'}
                     variant="arcade"
-                    numberOfLines={1}
+                    numberOfLines={Platform.OS === 'web' ? 2 : 1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.74}
                     style={styles.titleText}
@@ -102,6 +128,20 @@ const styles = StyleSheet.create({
         height: '100%',
         borderRadius: 0,
     },
+    favoriteBtn: {
+        position: 'absolute',
+        top: 7,
+        left: 7,
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: 'rgba(5, 8, 20, 0.82)',
+        borderWidth: 0.75,
+        borderColor: 'rgba(255, 255, 255, 0.22)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 2,
+    },
     cornerBadge: {
         position: 'absolute',
         top: 7,
@@ -135,6 +175,7 @@ const styles = StyleSheet.create({
     titleText: {
         width: '100%',
         letterSpacing: 0.2,
+        ...(Platform.OS === 'web' ? { lineHeight: 14, minHeight: 28 } : {}),
     },
     descText: {
         marginTop: 1,

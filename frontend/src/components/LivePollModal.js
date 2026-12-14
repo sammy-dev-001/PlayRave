@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
     View, StyleSheet, Modal, TouchableOpacity,
-    TextInput, ScrollView, Animated, Platform, Share, Alert
+    TextInput, ScrollView, Animated, Platform, Share
 } from 'react-native';
 import NeonText from './NeonText';
 import GlassView from './GlassView';
@@ -47,7 +47,7 @@ const PollBar = ({ label, count, total, color, onVote, isSelected, isLocked, sty
             duration: 500,
             useNativeDriver: false,
         }).start();
-    }, [percentage]);
+    }, [percentage, widthAnim]);
 
     const barWidth = widthAnim.interpolate({
         inputRange: [0, 100],
@@ -145,6 +145,9 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
         }
     }, [initialRoomId]);
 
+    const pollStateRef = useRef({ question, options, isLocked, username: user?.username });
+    pollStateRef.current = { question, options, isLocked, username: user?.username };
+
     // Socket lifecycle & listener setup
     useEffect(() => {
         if (!visible) return;
@@ -156,11 +159,12 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
                     const cleanId = String(id).trim().toUpperCase();
                     setHostRoomId(cleanId);
                     // Broadcast initial poll state to room
+                    const latest = pollStateRef.current;
                     SocketService.emit('poll:update', {
                         roomId: cleanId,
-                        question,
-                        options,
-                        isLocked,
+                        question: latest.question,
+                        options: latest.options,
+                        isLocked: latest.isLocked,
                     });
                 }
             };
@@ -184,7 +188,7 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
             // If hosting and no host room yet, create one
             if (activeTab === 'host' && !hostRoomId) {
                 SocketService.emit('create-room', {
-                    playerName: user?.username || 'Host',
+                    playerName: pollStateRef.current.username || 'Host',
                     gameType: 'poll',
                 });
             }
@@ -193,7 +197,7 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
             if (activeTab === 'join' && joinedRoomId) {
                 SocketService.emit('poll:join', {
                     roomId: joinedRoomId,
-                    playerName: user?.username || 'Voter',
+                    playerName: pollStateRef.current.username || 'Voter',
                 });
             }
 

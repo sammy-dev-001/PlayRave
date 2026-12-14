@@ -1,29 +1,32 @@
 import React, { useMemo, memo } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
-const RoomCodeBanner = ({ roomCode, onSharePress, onQRPress }) => {
+const RoomCodeBanner = ({ onSharePress, onQRPress }) => {
     const { COLORS, theme } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
-    const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
+    const iconColor = isGlass ? COLORS.textSecondary : (isLight ? COLORS.neonCyan : '#8B8FA3');
     return (
         <View style={styles.container}>
             {/* Share / QR pills */}
             <View style={styles.pillRow}>
-                <TouchableOpacity onPress={onSharePress} activeOpacity={0.75}>
+                <TouchableOpacity onPress={onSharePress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Share lobby invite link">
                     <GlassView material="control" radius={999} style={styles.pill}>
-                        <NeonText size={14} color={isGlass ? COLORS.textSecondary : '#8B8FA3'}>📤</NeonText>
+                        <Ionicons name="share-outline" size={15} color={iconColor} />
                         <NeonText size={13} color={COLORS.white} style={styles.pillText}>
                             Share Link
                         </NeonText>
                     </GlassView>
                 </TouchableOpacity>
 
-                <TouchableOpacity onPress={onQRPress} activeOpacity={0.75}>
+                <TouchableOpacity onPress={onQRPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Show lobby QR code">
                     <GlassView material="control" radius={999} style={styles.pill}>
-                        <NeonText size={14} color={isGlass ? COLORS.textSecondary : '#8B8FA3'}>⊞</NeonText>
+                        <Ionicons name="qr-code-outline" size={15} color={iconColor} />
                         <NeonText size={13} color={COLORS.white} style={styles.pillText}>
                             QR Code
                         </NeonText>
@@ -34,7 +37,7 @@ const RoomCodeBanner = ({ roomCode, onSharePress, onQRPress }) => {
     );
 };
 
-const getStyles = (COLORS, isGlass) => StyleSheet.create({
+const getStyles = (COLORS, isGlass, isLight = false) => StyleSheet.create({
     container: {
         alignItems: 'center',
         paddingVertical: 16,
@@ -58,10 +61,10 @@ const getStyles = (COLORS, isGlass) => StyleSheet.create({
     pill: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.06)',
+        backgroundColor: isLight ? '#FFFFFF' : 'rgba(255, 255, 255, 0.06)',
         borderRadius: isGlass ? 999 : 20,
         borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.15)',
+        borderColor: isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.15)',
         paddingHorizontal: 16,
         paddingVertical: 10,
         gap: 8,

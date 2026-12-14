@@ -7,6 +7,7 @@ import { useThemeVisuals } from '../context/ThemeContext';
 import GameGridCard from '../components/GameGridCard';
 import GlassView from '../components/GlassView';
 import { LocalGamesRegistry } from '../data/GameRegistry';
+import { useGamePreferences } from '../utils/gamePreferences';
 
 const getGameCategories = (COLORS) => ({
     party: { name: 'Party Games', icon: 'ribbon', color: COLORS.hotPink },
@@ -31,10 +32,11 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
     const columns = isDesktop ? 4 : 2;
     const cardGap = 12;
     const cardWidth = Math.floor((SCREEN_WIDTH - containerPadding * 2 - cardGap * (columns - 1)) / columns);
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const styles = useMemo(() => getStyles(), []);
     const { players, isSinglePlayer = false } = route.params;
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
+    const { favorites, recentGames, toggleFavorite, recordPlayed } = useGamePreferences();
 
     const filteredGames = useMemo(() => {
         const playerCount = players?.length || 1;
@@ -50,7 +52,13 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
                 return playerCount >= minP && playerCount <= maxP;
             });
 
-        if (selectedCategory !== 'all') {
+        if (selectedCategory === 'favorites') {
+            available = available.filter(game => favorites.includes(game.id));
+        } else if (selectedCategory === 'recent') {
+            available = available
+                .filter(game => recentGames.includes(game.id))
+                .sort((a, b) => recentGames.indexOf(a.id) - recentGames.indexOf(b.id));
+        } else if (selectedCategory !== 'all') {
             available = available.filter(game => game.category === selectedCategory);
         }
 
@@ -63,9 +71,10 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
         }
         
         return available;
-    }, [isSinglePlayer, players.length, searchQuery, selectedCategory]);
+    }, [isSinglePlayer, players.length, searchQuery, selectedCategory, favorites, recentGames]);
 
     const handleSelectGame = (game) => {
+        recordPlayed(game.id);
         if (isSinglePlayer && game.singlePlayerRouteComponent) {
             navigation.navigate(game.singlePlayerRouteComponent, { players, isSinglePlayer, sessionKey: Date.now() });
         } else {
@@ -109,6 +118,8 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
                 cardWidth={cardWidth}
                 onPress={() => handleSelectGame(game)}
                 disabled={game.comingSoon}
+                isFavorite={favorites.includes(game.id)}
+                onToggleFavorite={toggleFavorite}
             />
         );
     };
@@ -128,6 +139,8 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
             <GlassView material="control" radius={isGlass ? 16 : 12} style={[styles.searchContainer, isGlass && styles.glassSearchContainer]}>
                 <Ionicons name="search" size={18} color={isGlass ? COLORS.textMuted : '#555'} style={{ marginRight: 10 }} />
                 <TextInput
+                    nativeID="local-game-search"
+                    accessibilityLabel="Search local games"
                     style={styles.searchInput}
                     placeholder="Find a game..."
                     placeholderTextColor={isGlass ? COLORS.textMuted : '#555'}
@@ -143,21 +156,40 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
                 contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }}
             >
                 {renderCategoryTab('all', 'All', 'grid', COLORS.neonCyan)}
+                {renderCategoryTab('favorites', 'Favorites', 'heart', COLORS.hotPink)}
+                {renderCategoryTab('recent', 'Recent', 'time-outline', COLORS.limeGlow)}
                 {Object.entries(getGameCategories(COLORS)).map(([id, cat]) =>
                     renderCategoryTab(id, cat.name, cat.icon, cat.color)
                 )}
             </ScrollView>
 
-            <View style={styles.gameGrid}>
-                {filteredGames.map(renderGameCard)}
-            </View>
+            {filteredGames.length === 0 ? (
+                <View style={styles.emptyState}>
+                    <Ionicons
+                        name={selectedCategory === 'favorites' ? 'heart-outline' : selectedCategory === 'recent' ? 'time-outline' : 'search-outline'}
+                        size={32}
+                        color={isGlass ? COLORS.textMuted : '#666'}
+                    />
+                    <NeonText size={14} color={isGlass ? COLORS.textMuted : '#888'} style={styles.emptyText}>
+                        {selectedCategory === 'favorites'
+                            ? 'Tap the heart on any game to save it here.'
+                            : selectedCategory === 'recent'
+                                ? 'Games you play will show up here.'
+                                : 'No matching games found.'}
+                    </NeonText>
+                </View>
+            ) : (
+                <View style={styles.gameGrid}>
+                    {filteredGames.map(renderGameCard)}
+                </View>
+            )}
             
             <View style={{ height: 120 }} />
         </NeonContainer >
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = () => StyleSheet.create({
     searchContainer: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -199,6 +231,16 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 12,
+    },
+    emptyState: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingVertical: 48,
+        paddingHorizontal: 24,
+        gap: 10,
+    },
+    emptyText: {
+        textAlign: 'center',
     },
 });
 

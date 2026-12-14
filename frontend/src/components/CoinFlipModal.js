@@ -114,11 +114,9 @@ const CoinFlipModal = ({ visible, onClose }) => {
     const [seriesScore, setSeriesScore] = useState({ heads: 0, tails: 0 });
 
     // DUEL Mode (2 Players)
-    const [duelPlayers, setDuelPlayers] = useState({ p1: 'Player 1', p2: 'Player 2' });
+    const [duelPlayers] = useState({ p1: 'Player 1', p2: 'Player 2' });
     const [duelScore, setDuelScore] = useState({ p1: 0, p2: 0 });
     const [selectedStake, setSelectedStake] = useState(DUEL_STAKES[0]);
-    const [showCustomStake, setShowCustomStake] = useState(false);
-    const [customStakeInput, setCustomStakeInput] = useState('');
 
     // DECISION Mode
     const [decisionIndex, setDecisionIndex] = useState(0);
@@ -405,14 +403,6 @@ const CoinFlipModal = ({ visible, onClose }) => {
         setSeriesScore({ heads: 0, tails: 0 });
         setResult(null);
         setAnnouncement(`Best of ${seriesLength}: First to ${targetWins} wins!`);
-    };
-
-    const handleResetDuel = () => {
-        SoundService.playButtonClick();
-        HapticService.buttonTap();
-        setDuelScore({ p1: 0, p2: 0 });
-        setResult(null);
-        setAnnouncement('Tap coin or button to flip');
     };
 
     // Smooth top-to-bottom edge-on compression:

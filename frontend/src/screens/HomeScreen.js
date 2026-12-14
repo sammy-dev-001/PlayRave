@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-    View, StyleSheet, TextInput, Alert, ScrollView,
+    View, StyleSheet, TextInput, ScrollView,
     Platform, StatusBar, Modal, TouchableOpacity
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -26,7 +26,6 @@ import SoundService from '../services/SoundService';
 import { useThemeVisuals } from '../context/ThemeContext';
 import { getRandomAvatar, getRandomColor } from '../data/avatars';
 import { useAuth } from '../context/AuthContext';
-import { useGame } from '../context/GameContext';
 import { STORAGE_KEYS } from '../constants/storage';
 
 // 30 minutes: covers long-running games (Whot, Scrabble, Trivia tournament).
@@ -83,14 +82,17 @@ const HomeScreen = ({ navigation }) => {
     const isGlass = Boolean(theme?.isGlass);
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
-    const { user, isAuthenticated, isGuest, updateUsername, isLoading: isAuthLoading } = useAuth();
-    const { setPlayer } = useGame();
+    const { user, isAuthenticated, isGuest, updateUsername } = useAuth();
     const [name, setName] = useState('');
     const [musicStarted, setMusicStarted] = useState(false);
     const [showAvatarPicker, setShowAvatarPicker] = useState(false);
     const [selectedAvatar, setSelectedAvatar] = useState(getRandomAvatar());
     const [selectedColor, setSelectedColor] = useState(getRandomColor());
     const [loading, setLoading] = useState(false);
+    const [loadingStage, setLoadingStage] = useState('creating'); // 'creating' | 'slow' | 'timeout'
+    const slowTimerRef = useRef(null);
+    const timeoutTimerRef = useRef(null);
+    const deepLinkCheckedRef = useRef(false);
 
     // CoD-style rejoin modal state
     const [rejoinSession, setRejoinSession] = useState(null);
@@ -142,15 +144,39 @@ const HomeScreen = ({ navigation }) => {
         setSelectedColor(color);
     };
 
+    const clearCreateTimers = useCallback(() => {
+        if (slowTimerRef.current) {
+            clearTimeout(slowTimerRef.current);
+            slowTimerRef.current = null;
+        }
+        if (timeoutTimerRef.current) {
+            clearTimeout(timeoutTimerRef.current);
+            timeoutTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => clearCreateTimers, [clearCreateTimers]);
+
+    const handleCancelCreate = useCallback(() => {
+        clearCreateTimers();
+        setLoading(false);
+        setLoadingStage('creating');
+    }, [clearCreateTimers]);
+
     const handleCreate = async () => {
         if (!name) {
             setShowNameError(true);
             return;
         }
         await startMusicOnInteraction();
+        clearCreateTimers();
         setLoading(true);
-        console.log('[HOME] Updating stored profile name to:', name);
+        setLoadingStage('creating');
         if (updateUsername) updateUsername(name);
+
+        if (!SocketService.isConnected()) {
+            SocketService.connect();
+        }
 
         SocketService.emit('create-room', {
             playerName: name,
@@ -158,7 +184,14 @@ const HomeScreen = ({ navigation }) => {
             avatarColor: selectedColor,
             userId: user?.id
         });
-        setTimeout(() => setLoading(false), 10000);
+
+        slowTimerRef.current = setTimeout(() => {
+            setLoadingStage('slow');
+        }, 3500);
+
+        timeoutTimerRef.current = setTimeout(() => {
+            setLoadingStage('timeout');
+        }, 12000);
     };
 
     const handleJoin = async () => {
@@ -240,11 +273,17 @@ const HomeScreen = ({ navigation }) => {
     const handleDismissRejoin = async () => {
         setShowRejoinModal(false);
         setRejoinSession(null);
-        try { await AsyncStorage.removeItem(STORAGE_KEYS.LAST_SESSION); } catch (_) {}
+        try {
+            await AsyncStorage.removeItem(STORAGE_KEYS.LAST_SESSION);
+        } catch (_) {
+            // Non-fatal storage error
+        }
     };
 
     // Check for deep link / join parameter (web)
     useEffect(() => {
+        if (deepLinkCheckedRef.current) return;
+        deepLinkCheckedRef.current = true;
         const checkDeepLink = () => {
             if (typeof window !== 'undefined' && window.location) {
                 const params = new URLSearchParams(window.location.search);
@@ -271,12 +310,14 @@ const HomeScreen = ({ navigation }) => {
             }
         };
         checkDeepLink();
-    }, []);
+    }, [name, navigation, selectedAvatar, selectedColor]);
 
     // Listen for room-created event
     useEffect(() => {
         const onRoomCreated = (room) => {
+            clearCreateTimers();
             setLoading(false);
+            setLoadingStage('creating');
             navigation.navigate('GameSelection', { room, playerName: name });
         };
 
@@ -284,7 +325,7 @@ const HomeScreen = ({ navigation }) => {
         return () => {
             SocketService.off('room-created', onRoomCreated);
         };
-    }, [navigation, name]);
+    }, [navigation, name, clearCreateTimers]);
 
     // Derive display values
     const displayName = name || user?.username || 'GUEST';
@@ -297,7 +338,25 @@ const HomeScreen = ({ navigation }) => {
         <View style={styles.rootContainer}>
             <StatusBar barStyle="light-content" backgroundColor={COLORS.deepNightBlack} />
             <ThemeBackground />
-            <LoadingOverlay visible={loading} message="Creating Party..." />
+            <LoadingOverlay
+                visible={loading}
+                message={
+                    loadingStage === 'timeout'
+                        ? "Couldn't reach game server"
+                        : loadingStage === 'slow'
+                            ? 'Connecting to game server...'
+                            : 'Creating Party...'
+                }
+                subtitle={
+                    loadingStage === 'timeout'
+                        ? 'Check your internet connection and try again.'
+                        : loadingStage === 'slow'
+                            ? 'Taking longer than usual — hang tight or cancel.'
+                            : null
+                }
+                onRetry={loadingStage === 'timeout' ? handleCreate : null}
+                onCancel={loadingStage !== 'creating' ? handleCancelCreate : null}
+            />
 
             <ScrollView
                 style={styles.scrollView}
@@ -331,6 +390,8 @@ const HomeScreen = ({ navigation }) => {
                 {(!isAuthenticated || isGuest) && (
                     <View style={styles.nameInputWrapper}>
                         <TextInput
+                            nativeID="home-player-name"
+                            accessibilityLabel="Player name"
                             style={styles.nameInput}
                             placeholder="Enter your name..."
                             placeholderTextColor={COLORS.textMuted}
@@ -417,7 +478,7 @@ const HomeScreen = ({ navigation }) => {
                     <GlassView material="sheet" radius={24} style={styles.rejoinCard}>
                         {/* Lightning bolt accent */}
                         <View style={styles.rejoinBadge}>
-                            <NeonText size={32}>⚡</NeonText>
+                            <Ionicons name="flash" size={28} color={COLORS.neonCyan} />
                         </View>
 
                         <NeonText

@@ -3,6 +3,7 @@ import {
     View, StyleSheet, TouchableOpacity, Animated,
     Platform, useWindowDimensions
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GameIcon from '../GameIcon';
 import { useThemeVisuals } from '../../context/ThemeContext';
@@ -91,9 +92,12 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
 
                     {/* Arrow chevron for mobile */}
                     {!isWide && (
-                        <NeonText size={18} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.chevron}>
-                            ›
-                        </NeonText>
+                        <Ionicons
+                            name="chevron-forward"
+                            size={18}
+                            color={isGlass ? COLORS.textMuted : (isLight ? COLORS.textMuted : '#6B7280')}
+                            style={styles.chevron}
+                        />
                     )}
                 </GlassView>
             </Animated.View>
@@ -114,7 +118,7 @@ const PartyToolsSection = ({ onCoinFlipPress, onSpinWheelPress, onLivePollPress 
         <View style={styles.container}>
             <View style={styles.sectionHeader}>
                 <View style={styles.titleRow}>
-                    <NeonText size={16}>⚡</NeonText>
+                    <Ionicons name="flash" size={15} color={COLORS.neonCyan} />
                     <NeonText
                         size={12}
                         weight="bold"

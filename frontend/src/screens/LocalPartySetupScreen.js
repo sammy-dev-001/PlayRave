@@ -213,6 +213,8 @@ const LocalPartySetupScreen = ({ navigation }) => {
                             {/* Name Input + Add */}
                             <View style={styles.inputRow}>
                                 <TextInput
+                                    nativeID="local-party-player-name"
+                                    accessibilityLabel="Player name"
                                     style={styles.input}
                                     placeholder="Player Name"
                                     placeholderTextColor={isGlass ? COLORS.textMuted : '#888899'}

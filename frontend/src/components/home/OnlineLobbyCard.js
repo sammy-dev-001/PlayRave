@@ -4,6 +4,7 @@ import {
     Platform
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import { useThemeVisuals } from '../../context/ThemeContext';
 import HapticService from '../../services/HapticService';
@@ -142,7 +143,7 @@ const OnlineLobbyCard = ({ onHostPress, onJoinPress, disabled }) => {
                     >
                         ONLINE LOBBY
                     </NeonText>
-                    <NeonText size={16} color={COLORS.neonCyan}>⚡</NeonText>
+                    <Ionicons name="flash" size={16} color={COLORS.neonCyan} />
                 </View>
 
                 {/* HOST PARTY Button */}

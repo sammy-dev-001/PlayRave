@@ -18,4 +18,10 @@ export const STORAGE_KEYS = {
 
     /** Theme preference */
     THEME: 'playrave_theme',
+
+    /** User's favorited game IDs */
+    FAVORITE_GAMES: 'playrave_favorite_games',
+
+    /** Recently played game IDs (most recent first) */
+    RECENT_GAMES: 'playrave_recent_games',
 };

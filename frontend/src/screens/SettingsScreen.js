@@ -167,6 +167,8 @@ const SettingsScreen = ({ navigation }) => {
                     <View style={styles.settingSection}>
                         <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>Username</NeonText>
                         <TextInput
+                            nativeID="settings-username"
+                            accessibilityLabel="Username"
                             style={[
                                 styles.input,
                                 { color: theme.colors.textPrimary },

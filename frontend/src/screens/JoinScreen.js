@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
     View,
     StyleSheet,
@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import ThemeBackground from '../components/ThemeBackground';
+import LoadingOverlay from '../components/LoadingOverlay';
 import MuteButton from '../components/MuteButton';
 import NeonText from '../components/NeonText';
 import SocketService from '../services/socket';
@@ -32,8 +33,31 @@ const JoinScreen = ({ navigation, route }) => {
     const { user } = useAuth();
     const [name, setName] = useState(route.params?.playerName || '');
     const [code, setCode] = useState(route.params?.roomCode || '');
+    const [joining, setJoining] = useState(false);
+    const [joinStage, setJoinStage] = useState('joining'); // 'joining' | 'slow' | 'timeout'
+    const slowTimerRef = useRef(null);
+    const timeoutTimerRef = useRef(null);
     const avatar = route.params?.avatar;
     const avatarColor = route.params?.avatarColor;
+
+    const clearJoinTimers = useCallback(() => {
+        if (slowTimerRef.current) {
+            clearTimeout(slowTimerRef.current);
+            slowTimerRef.current = null;
+        }
+        if (timeoutTimerRef.current) {
+            clearTimeout(timeoutTimerRef.current);
+            timeoutTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => clearJoinTimers, [clearJoinTimers]);
+
+    const handleCancelJoin = useCallback(() => {
+        clearJoinTimers();
+        setJoining(false);
+        setJoinStage('joining');
+    }, [clearJoinTimers]);
 
     // Pulse animation stored in a ref so it can be stopped on unmount.
     // The previous pattern (.start(() => pulse())) was recursive with no escape,
@@ -70,19 +94,18 @@ const JoinScreen = ({ navigation, route }) => {
         };
     }, [reduceMotion, pulseAnim]);
 
-    useEffect(() => {
-        if (route.params?.isRejoining && name && code) {
-            const timer = setTimeout(() => {
-                handleJoin();
-            }, 300);
-            return () => clearTimeout(timer);
-        }
-    }, [route.params?.isRejoining]);
-
-    const handleJoin = () => {
+    const handleJoin = useCallback(() => {
         if (!name || !code) {
             Alert.alert("Missing Info", "Please enter your name and a room code.");
             return;
+        }
+
+        clearJoinTimers();
+        setJoining(true);
+        setJoinStage('joining');
+
+        if (!SocketService.isConnected()) {
+            SocketService.connect();
         }
 
         SocketService.emit('join-room', {
@@ -92,7 +115,24 @@ const JoinScreen = ({ navigation, route }) => {
             avatarColor,
             userId: user?.id
         });
-    };
+
+        slowTimerRef.current = setTimeout(() => {
+            setJoinStage('slow');
+        }, 3500);
+
+        timeoutTimerRef.current = setTimeout(() => {
+            setJoinStage('timeout');
+        }, 12000);
+    }, [name, code, avatar, avatarColor, user?.id, clearJoinTimers]);
+
+    useEffect(() => {
+        if (route.params?.isRejoining && name && code) {
+            const timer = setTimeout(() => {
+                handleJoin();
+            }, 300);
+            return () => clearTimeout(timer);
+        }
+    }, [route.params?.isRejoining, name, code, handleJoin]);
 
     useEffect(() => {
         // roomRef stores the room snapshot from room-joined so the
@@ -119,6 +159,9 @@ const JoinScreen = ({ navigation, route }) => {
         };
 
         const onJoined = async (room) => {
+            clearJoinTimers();
+            setJoining(false);
+            setJoinStage('joining');
             // Save session checkpoint so HomeScreen can show rejoin modal on next open
             try {
                 await AsyncStorage.setItem(STORAGE_KEYS.LAST_SESSION, JSON.stringify({
@@ -160,7 +203,7 @@ const JoinScreen = ({ navigation, route }) => {
             }
         };
 
-        const onGameStateSync = ({ gameState, gameType }) => {
+        const onGameStateSync = ({ gameState }) => {
             // Only navigate if we are actually waiting for a mid-game rejoin.
             // Previously checked syncTimeoutRef.current too, but that is null
             // once the fallback timeout fires — causing late game-state-sync
@@ -172,6 +215,9 @@ const JoinScreen = ({ navigation, route }) => {
         };
 
         const onError = ({ message }) => {
+            clearJoinTimers();
+            setJoining(false);
+            setJoinStage('joining');
             HapticService.error();
             
             let displayMessage = message;
@@ -196,13 +242,32 @@ const JoinScreen = ({ navigation, route }) => {
             SocketService.off('game-state-sync', onGameStateSync);
             SocketService.off('error', onError);
         };
-    }, [navigation, name, user?.id]);
+    }, [navigation, name, user?.id, avatar, avatarColor, clearJoinTimers]);
 
 
     return (
         <View style={styles.screen}>
             <StatusBar barStyle="light-content" backgroundColor="#05050A" />
             <ThemeBackground />
+            <LoadingOverlay
+                visible={joining}
+                message={
+                    joinStage === 'timeout'
+                        ? "Couldn't reach game server"
+                        : joinStage === 'slow'
+                            ? 'Connecting to game server...'
+                            : 'Joining Room...'
+                }
+                subtitle={
+                    joinStage === 'timeout'
+                        ? 'Check your connection or room code and try again.'
+                        : joinStage === 'slow'
+                            ? 'Taking longer than usual — hang tight or cancel.'
+                            : null
+                }
+                onRetry={joinStage === 'timeout' ? handleJoin : null}
+                onCancel={joinStage !== 'joining' ? handleCancelJoin : null}
+            />
 
             <SafeAreaView style={styles.safeArea}>
                 {/* Header — same pattern as LobbyScreen */}
@@ -246,6 +311,8 @@ const JoinScreen = ({ navigation, route }) => {
                                         <Feather name="user" size={18} color="#00E5FF" style={styles.inputIcon} />
                                     </View>
                                     <TextInput
+                                        nativeID="join-player-name"
+                                        accessibilityLabel="Your name"
                                         style={styles.input}
                                         placeholder="Guest"
                                         placeholderTextColor={COLORS.textMuted}
@@ -266,6 +333,8 @@ const JoinScreen = ({ navigation, route }) => {
                                         <Feather name="hash" size={18} color="#00E5FF" style={styles.inputIcon} />
                                     </View>
                                     <TextInput
+                                        nativeID="join-room-code"
+                                        accessibilityLabel="Room code"
                                         style={styles.input}
                                         placeholder="ABCD"
                                         placeholderTextColor={COLORS.textMuted}
