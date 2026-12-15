@@ -6,7 +6,14 @@ import SocketService from '../services/socket';
 import { useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const InGameOverlay = ({ hideVoiceButton = false, chatAnchor = null } = {}) => {
+const InGameOverlay = ({
+    hideVoiceButton = false,
+    hideMinimizedChatButton = false,
+    chatAnchor = null,
+    chatOpen = null,
+    onChatOpenChange = null,
+    onUnreadCountChange = null,
+} = {}) => {
     const route = useRoute();
     const room = route.params?.room;
     const playerName = route.params?.playerName;
@@ -18,9 +25,24 @@ const InGameOverlay = ({ hideVoiceButton = false, chatAnchor = null } = {}) => {
     };
 
     const [chatMessages, setChatMessages] = useState([]);
-    const [isChatMinimized, setIsChatMinimized] = useState(true);
+    const [internalChatMinimized, setInternalChatMinimized] = useState(true);
+    const [unreadCount, setUnreadCount] = useState(0);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [dimensions, setDimensions] = useState(() => Dimensions.get('window'));
+
+    const isControlledChat = typeof chatOpen === 'boolean';
+    const isChatMinimized = isControlledChat ? !chatOpen : internalChatMinimized;
+
+    const setChatMinimized = (minimized) => {
+        if (!minimized) {
+            setUnreadCount(0);
+        }
+        if (isControlledChat) {
+            onChatOpenChange?.(!minimized);
+        } else {
+            setInternalChatMinimized(minimized);
+        }
+    };
 
     useEffect(() => {
         const sub = Dimensions.addEventListener('change', ({ window }) => {
@@ -32,12 +54,26 @@ const InGameOverlay = ({ hideVoiceButton = false, chatAnchor = null } = {}) => {
     useEffect(() => {
         const onChatReceived = (msg) => {
             setChatMessages(prev => [...prev, msg]);
+            const myId = SocketService.userId || SocketService.socket?.id;
+            if (isChatMinimized && msg?.type !== 'system' && msg?.userId !== myId) {
+                setUnreadCount(prev => prev + 1);
+            }
         };
         SocketService.on('chat-message-received', onChatReceived);
         return () => {
             SocketService.off('chat-message-received', onChatReceived);
         };
-    }, []);
+    }, [isChatMinimized]);
+
+    useEffect(() => {
+        if (!isChatMinimized && unreadCount > 0) {
+            setUnreadCount(0);
+        }
+    }, [isChatMinimized, unreadCount]);
+
+    useEffect(() => {
+        onUnreadCountChange?.(unreadCount);
+    }, [unreadCount, onUnreadCountChange]);
 
     // ── Keyboard height tracking for flawless input positioning ──────────
     useEffect(() => {
@@ -102,7 +138,7 @@ const InGameOverlay = ({ hideVoiceButton = false, chatAnchor = null } = {}) => {
             {!isChatMinimized && (
                 <TouchableWithoutFeedback onPress={() => {
                     Keyboard.dismiss();
-                    setIsChatMinimized(true);
+                    setChatMinimized(true);
                 }}>
                     <View style={styles.backdrop} />
                 </TouchableWithoutFeedback>
@@ -123,33 +159,35 @@ const InGameOverlay = ({ hideVoiceButton = false, chatAnchor = null } = {}) => {
                     </View>
                 )}
 
-                <View
-                    style={[
-                        styles.chatContainer,
-                        isChatMinimized
-                            ? (chatAnchor || { top: Math.max(70, insets.top + 60), left: 10 })
-                            : {
-                                bottom: chatBottom,
-                                left: chatLeft,
-                                width: chatWidth,
-                              }
-                    ]}
-                    pointerEvents="box-none"
-                >
-                    <LiveChat
-                        messages={chatMessages}
-                        onSendMessage={handleSendChatMessage}
-                        onSendReaction={handleSendReaction}
-                        currentUser={currentUser}
-                        isMinimized={isChatMinimized}
-                        onToggleMinimize={() => {
-                            if (!isChatMinimized) Keyboard.dismiss();
-                            setIsChatMinimized(!isChatMinimized);
-                        }}
-                        keyboardHeight={keyboardHeight}
-                        bottomOffset={chatBottom}
-                    />
-                </View>
+                {(!isChatMinimized || !hideMinimizedChatButton) && (
+                    <View
+                        style={[
+                            styles.chatContainer,
+                            isChatMinimized
+                                ? (chatAnchor || { top: Math.max(70, insets.top + 60), left: 10 })
+                                : {
+                                    bottom: chatBottom,
+                                    left: chatLeft,
+                                    width: chatWidth,
+                                  }
+                        ]}
+                        pointerEvents="box-none"
+                    >
+                        <LiveChat
+                            messages={chatMessages}
+                            onSendMessage={handleSendChatMessage}
+                            onSendReaction={handleSendReaction}
+                            currentUser={currentUser}
+                            isMinimized={isChatMinimized}
+                            onToggleMinimize={() => {
+                                if (!isChatMinimized) Keyboard.dismiss();
+                                setChatMinimized(!isChatMinimized);
+                            }}
+                            keyboardHeight={keyboardHeight}
+                            bottomOffset={chatBottom}
+                        />
+                    </View>
+                )}
             </View>
         </>
     );

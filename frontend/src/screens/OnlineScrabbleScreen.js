@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, Modal, useWindowDimensions, Platform, TouchableWithoutFeedback } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import DraggableRack from '../components/DraggableRack';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
@@ -91,6 +92,10 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
     // Blank tile selection modal state
     const [blankTileModalVisible, setBlankTileModalVisible] = useState(false);
     const [pendingBlankPlacement, setPendingBlankPlacement] = useState(null); // { x, y, handIndex }
+
+    // Docked header chat drawer state (sits beside Mic so nothing covers the board)
+    const [isChatOpen, setIsChatOpen] = useState(false);
+    const [unreadChatCount, setUnreadChatCount] = useState(0);
 
     const updateGameState = useCallback((state) => {
         if (!state) return;
@@ -684,6 +689,26 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
                                 ))}
                             </View>
                             <View style={styles.toolbarCluster}>
+                                <TouchableOpacity
+                                    style={[styles.headerChatBtn, isChatOpen && styles.headerChatBtnActive]}
+                                    onPress={() => setIsChatOpen((prev) => !prev)}
+                                    activeOpacity={0.75}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Toggle live chat"
+                                >
+                                    <Ionicons
+                                        name={isChatOpen ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+                                        size={17}
+                                        color={isChatOpen ? COLORS.neonCyan : COLORS.white}
+                                    />
+                                    {unreadChatCount > 0 && !isChatOpen && (
+                                        <View style={styles.chatBadge}>
+                                            <NeonText size={8} weight="bold" color="#FFFFFF">
+                                                {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                                            </NeonText>
+                                        </View>
+                                    )}
+                                </TouchableOpacity>
                                 <VoiceChatPanel roomId={room.id} playerName={playerName} visible={true} compact />
                                 <MuteButton style={styles.inlineMute} />
                             </View>
@@ -746,6 +771,26 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
                             </View>
 
                             <View style={styles.toolbarCluster}>
+                                <TouchableOpacity
+                                    style={[styles.headerChatBtn, isChatOpen && styles.headerChatBtnActive]}
+                                    onPress={() => setIsChatOpen((prev) => !prev)}
+                                    activeOpacity={0.75}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Toggle live chat"
+                                >
+                                    <Ionicons
+                                        name={isChatOpen ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+                                        size={16}
+                                        color={isChatOpen ? COLORS.neonCyan : COLORS.white}
+                                    />
+                                    {unreadChatCount > 0 && !isChatOpen && (
+                                        <View style={styles.chatBadge}>
+                                            <NeonText size={8} weight="bold" color="#FFFFFF">
+                                                {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                                            </NeonText>
+                                        </View>
+                                    )}
+                                </TouchableOpacity>
                                 <VoiceChatPanel roomId={room.id} playerName={playerName} visible={true} compact />
                                 <MuteButton style={styles.inlineMute} />
                                 <TouchableOpacity
@@ -937,11 +982,10 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
 
             <InGameOverlay
                 hideVoiceButton
-                chatAnchor={
-                    isDesktop
-                        ? { bottom: 16, right: 16 }
-                        : { top: Math.max(8, insets.top) + 48, right: 10 }
-                }
+                hideMinimizedChatButton
+                chatOpen={isChatOpen}
+                onChatOpenChange={setIsChatOpen}
+                onUnreadCountChange={setUnreadChatCount}
             />
         </NeonContainer>
     );
@@ -956,7 +1000,34 @@ const getStyles = (COLORS) => StyleSheet.create({
     toolbarCluster: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: 5,
+    },
+    headerChatBtn: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: 'rgba(13, 13, 26, 0.85)',
+        borderWidth: 1.5,
+        borderColor: 'rgba(0, 240, 255, 0.4)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    headerChatBtnActive: {
+        borderColor: COLORS.neonCyan,
+        backgroundColor: 'rgba(0, 240, 255, 0.16)',
+    },
+    chatBadge: {
+        position: 'absolute',
+        top: -4,
+        right: -4,
+        minWidth: 15,
+        height: 15,
+        borderRadius: 8,
+        paddingHorizontal: 3,
+        backgroundColor: '#FF4D79',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     inlineMute: {
         position: 'relative',
@@ -988,7 +1059,6 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        paddingRight: 52, // Reserve clean slot for minimized Chat pill on right
     },
     titleWrap: {
         flexDirection: 'row',
