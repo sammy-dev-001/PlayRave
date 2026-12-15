@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Alert, Modal, useWindowDimensions, Platform, TouchableWithoutFeedback } from 'react-native';
-import RoomCodeBanner from '../components/lobby/RoomCodeBanner';
+import { View, StyleSheet, TouchableOpacity, ScrollView, Modal, useWindowDimensions, Platform, TouchableWithoutFeedback } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DraggableRack from '../components/DraggableRack';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import NeonButton from '../components/NeonButton';
 import ScorePopup from '../components/ScorePopup';
+import MuteButton from '../components/MuteButton';
+import VoiceChatPanel from '../components/VoiceChatPanel';
 import SocketService from '../services/socket';
 import { BOARD_SIZE, CENTER_SQUARE, BONUS_SQUARES } from '../data/scrabbleData';
 import { useTheme } from '../context/ThemeContext';
@@ -15,28 +17,39 @@ import InGameOverlay from '../components/InGameOverlay';
 
 const OnlineScrabbleScreen = ({ route, navigation }) => {
     const { COLORS } = useTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const { room, playerName, gameState: initialGameState } = route.params;
 
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+    const [boardBounds, setBoardBounds] = useState({ width: 0, height: 0 });
 
     // Desktop Layout detection
-    const isDesktop = screenWidth >= 800;
-    const SIDEBAR_WIDTH = isDesktop ? 320 : 0;
+    const isDesktop = screenWidth >= 820;
+    const SIDEBAR_WIDTH = isDesktop ? 300 : 0;
 
-    const BOARD_PADDING = isDesktop ? 60 : 20;
-    const ESTIMATED_CONTROLS_HEIGHT = isDesktop ? 60 : 300;
-    const maxAvailableDim = Math.min(
-        screenWidth - SIDEBAR_WIDTH - BOARD_PADDING,
-        Math.max(screenHeight - ESTIMATED_CONTROLS_HEIGHT, 300),
-        1000 // Allow large expansion on desktop
-    );
+    // Fit the entire 15x15 board inside the measured board viewport at once (no scrolling)
+    const fallbackBoardW = isDesktop
+        ? screenWidth - SIDEBAR_WIDTH - 24
+        : screenWidth - 12;
+    const fallbackBoardH = isDesktop
+        ? screenHeight - 190
+        : screenHeight - insets.top - insets.bottom - 275;
+    const usableW = Math.max(180, (boardBounds.width > 0 ? boardBounds.width : fallbackBoardW) - 10);
+    const usableH = Math.max(180, (boardBounds.height > 0 ? boardBounds.height : fallbackBoardH) - 10);
+    const tileSize = Math.max(14, Math.floor(Math.min(usableW, usableH) / BOARD_SIZE));
+    const rackTileSize = isDesktop
+        ? Math.min(48, Math.max(38, Math.floor((screenWidth - SIDEBAR_WIDTH - 80) / 9)))
+        : Math.min(44, Math.max(32, Math.floor((screenWidth - 52) / 7)));
 
-    const MIN_TILE_SIZE = 20;
-    const idealTileSize = Math.floor(maxAvailableDim / BOARD_SIZE);
-    const tileSize = Math.max(idealTileSize, MIN_TILE_SIZE);
-    const needsScroll = idealTileSize < MIN_TILE_SIZE;
-    const rackTileSize = isDesktop ? 48 : Math.min(48, Math.floor((screenWidth - 40) / 7));
+    const handleBoardLayout = useCallback((e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setBoardBounds((prev) =>
+            Math.abs(prev.width - width) > 1 || Math.abs(prev.height - height) > 1
+                ? { width, height }
+                : prev
+        );
+    }, []);
 
     // Helper to gracefully show alerts using the new Neon Modal
     const showAlert = (title, message) => {
@@ -73,7 +86,6 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
     const [lastWords, setLastWords] = useState([]);
     // Bug 2: Remaining tiles counter from server game state
     const [tilesInBag, setTilesInBag] = useState(null);
-    const scrollViewRef = useRef(null);
     const boardGridRef = useRef(null); // FIX: Track board grid for absolute measurement
 
     // Blank tile selection modal state
@@ -639,60 +651,59 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
     };
 
     return (
-        <NeonContainer>
+        <NeonContainer showMuteButton={false} style={styles.neonContainerOverride}>
             {isDesktop ? (
                 <View style={styles.desktopLayout}>
-                    {/* ─ DESKTOP TOP HEADER ─ */}
+                    {/* ─ DESKTOP TOP HEADER (unified bar: title, turn, scores, mic + sound/music) ─ */}
                     <View style={styles.desktopTopHeader}>
-                        <NeonText size={28} weight="bold" glow>SCRABBLE</NeonText>
-                        <View style={styles.desktopHeaderCenter}>
-                            <NeonText size={18} color={isMyTurn ? COLORS.limeGlow : COLORS.hotPink} weight="bold">
-                                {isMyTurn ? '🎯 YOUR TURN' : `⏳ ${currentPlayerName}'s Turn`}
-                            </NeonText>
-                        </View>
-                        <View style={styles.desktopScoreRow}>
+                        <View style={styles.titleWrap}>
+                            <NeonText size={22} weight="bold" glow>SCRABBLE</NeonText>
                             {tilesInBag !== null && (
-                                <View style={[styles.tilesBadge, { marginRight: 15 }]}>
-                                    <NeonText size={10} color={COLORS.textMuted}>🎲 TILES</NeonText>
-                                    <NeonText size={16} weight="bold" color={COLORS.neonCyan}>{tilesInBag}</NeonText>
+                                <View style={styles.tilesBadgeCompact}>
+                                    <NeonText size={10} color={COLORS.textMuted}>BAG</NeonText>
+                                    <NeonText size={12} weight="bold" color={COLORS.neonCyan} style={{ marginLeft: 4 }}>
+                                        {tilesInBag}
+                                    </NeonText>
                                 </View>
                             )}
-                            {players.map((p, idx) => (
-                                <View key={p.userId || p.name || p.id || idx} style={[styles.miniScore, styles.desktopMiniScore, p.name === currentPlayerName && styles.activeMiniScore]}>
-                                    <NeonText size={10} color={p.name === currentPlayerName ? COLORS.neonCyan : COLORS.textMuted} numberOfLines={1}>{p.name}</NeonText>
-                                    <NeonText size={16} weight="bold">{p.score}</NeonText>
-                                </View>
-                            ))}
+                        </View>
+                        <View style={styles.desktopHeaderCenter}>
+                            <View style={[styles.turnPill, isMyTurn ? styles.turnPillMyTurn : styles.turnPillOther]}>
+                                <NeonText size={13} color={isMyTurn ? COLORS.limeGlow : COLORS.hotPink} weight="bold" numberOfLines={1}>
+                                    {isMyTurn ? 'YOUR TURN' : `${currentPlayerName}'s Turn`}
+                                </NeonText>
+                            </View>
+                        </View>
+                        <View style={styles.desktopHeaderRight}>
+                            <View style={styles.desktopScoreRow}>
+                                {players.map((p, idx) => (
+                                    <View key={p.userId || p.name || p.id || idx} style={[styles.miniScore, styles.desktopMiniScore, p.name === currentPlayerName && styles.activeMiniScore]}>
+                                        <NeonText size={10} color={p.name === currentPlayerName ? COLORS.neonCyan : COLORS.textMuted} numberOfLines={1}>{p.name}</NeonText>
+                                        <NeonText size={14} weight="bold">{p.score}</NeonText>
+                                    </View>
+                                ))}
+                            </View>
+                            <View style={styles.toolbarCluster}>
+                                <VoiceChatPanel roomId={room.id} playerName={playerName} visible={true} compact />
+                                <MuteButton style={styles.inlineMute} />
+                            </View>
                         </View>
                     </View>
 
                     <View style={styles.desktopMainRow}>
                         {/* ─ DESKTOP LEFT BOARD AREA ─ */}
                         <View style={styles.desktopBoardArea}>
-                            <View style={styles.desktopBoardWrapper}>
-                                <ScrollView
-                                    ref={scrollViewRef}
-                                    style={styles.boardContainer}
-                                    contentContainerStyle={styles.boardContent}
-                                    horizontal
-                                    bounces={false}
+                            <View style={styles.desktopBoardWrapper} onLayout={handleBoardLayout}>
+                                <View
+                                    style={styles.gridContainer}
+                                    ref={boardGridRef}
+                                    collapsable={false}
                                 >
-                                    <ScrollView nestedScrollEnabled bounces={false} contentContainerStyle={styles.innerScrollContent}>
-                                        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                                            <View
-                                                style={styles.gridContainer}
-                                                ref={boardGridRef}
-                                                collapsable={false}
-                                            >
-                                                {renderGrid()}
-                                            </View>
-                                        </View>
-                                    </ScrollView>
-                                </ScrollView>
+                                    {renderGrid()}
+                                </View>
                             </View>
                             {/* RACK PINNED AT BOTTOM OF BOARD AREA */}
                             <View style={styles.desktopRackContainer}>
-                                <NeonText size={14} color={COLORS.textDarkMuted} style={{ marginBottom: 10, alignSelf: 'center' }}>Your Rack:</NeonText>
                                 <View style={[styles.desktopRack, { justifyContent: 'center' }]}>
                                     {renderRackTiles()}
                                 </View>
@@ -709,37 +720,34 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
                                 </View>
                             </ScrollView>
 
-                            <TouchableOpacity style={[styles.smallBtn, { marginTop: 'auto', alignSelf: 'center', marginBottom: 20 }]} onPress={() => setEndGameModalVisible(true)}>
-                                <NeonText size={12} color={COLORS.hotPink}>End Game</NeonText>
-                            </TouchableOpacity>
+                            <View style={styles.sidebarFooter}>
+                                <TouchableOpacity style={styles.smallBtn} onPress={() => setEndGameModalVisible(true)}>
+                                    <NeonText size={12} color={COLORS.hotPink}>End Game</NeonText>
+                                </TouchableOpacity>
+                            </View>
                         </View>
                     </View>
                 </View>
             ) : (
                 <View style={styles.mainLayout}>
-                    <>
-                        {/* MOBILE TOP CONTROLS */}
-                        <View style={styles.header}>
-                            {/* Top Tier: Title, Turn Pill, Tiles Count, End Game Button */}
-                            <View style={styles.headerTopRow}>
-                                <View style={styles.titleWrap}>
-                                    <NeonText size={15} weight="bold" glow>SCRABBLE</NeonText>
-                                    {tilesInBag !== null && (
-                                        <View style={styles.tilesBadgeCompact}>
-                                            <NeonText size={9} color={COLORS.textMuted}>🎲</NeonText>
-                                            <NeonText size={11} weight="bold" color={COLORS.neonCyan} style={{ marginLeft: 3 }}>
-                                                {tilesInBag}
-                                            </NeonText>
-                                        </View>
-                                    )}
-                                </View>
+                    {/* MOBILE TOP HEADER: Row 1 = Title/Bag + docked Mic/Sound/Music/Quit; Row 2 = Turn + Scores */}
+                    <View style={styles.header}>
+                        <View style={styles.headerTopRow}>
+                            <View style={styles.titleWrap}>
+                                <NeonText size={15} weight="bold" glow>SCRABBLE</NeonText>
+                                {tilesInBag !== null && (
+                                    <View style={styles.tilesBadgeCompact}>
+                                        <NeonText size={9} color={COLORS.textMuted}>BAG</NeonText>
+                                        <NeonText size={11} weight="bold" color={COLORS.neonCyan} style={{ marginLeft: 3 }}>
+                                            {tilesInBag}
+                                        </NeonText>
+                                    </View>
+                                )}
+                            </View>
 
-                                <View style={[styles.turnPill, isMyTurn ? styles.turnPillMyTurn : styles.turnPillOther]}>
-                                    <NeonText size={11} weight="bold" color={isMyTurn ? COLORS.limeGlow : COLORS.hotPink} numberOfLines={1}>
-                                        {isMyTurn ? '🎯 YOUR TURN' : `⏳ ${currentPlayerName || 'Opponent'}`}
-                                    </NeonText>
-                                </View>
-
+                            <View style={styles.toolbarCluster}>
+                                <VoiceChatPanel roomId={room.id} playerName={playerName} visible={true} compact />
+                                <MuteButton style={styles.inlineMute} />
                                 <TouchableOpacity
                                     style={styles.endGameHeaderBtn}
                                     onPress={() => setEndGameModalVisible(true)}
@@ -748,46 +756,42 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
                                     <NeonText size={10} weight="bold" color={COLORS.hotPink}>QUIT</NeonText>
                                 </TouchableOpacity>
                             </View>
+                        </View>
 
-                            {/* Second Tier: Scrollable Player Score Strip */}
+                        <View style={styles.headerSecondRow}>
+                            <View style={[styles.turnPill, isMyTurn ? styles.turnPillMyTurn : styles.turnPillOther]}>
+                                <NeonText size={10} weight="bold" color={isMyTurn ? COLORS.limeGlow : COLORS.hotPink} numberOfLines={1}>
+                                    {isMyTurn ? 'YOUR TURN' : `${currentPlayerName || 'Opponent'}`}
+                                </NeonText>
+                            </View>
+
                             <ScrollView
                                 horizontal
                                 showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={[
-                                    styles.scoreStripContent,
-                                    players.length <= 4 && styles.scoreStripContentSpread
-                                ]}
+                                contentContainerStyle={styles.scoreStripContent}
                                 style={styles.scoreStrip}
                             >
                                 {players.map((p, idx) => {
                                     const isCurrent = p.name === currentPlayerName;
-                                    const isCompact = players.length >= 3;
                                     return (
                                         <View
                                             key={p.userId || p.name || p.id || idx}
                                             style={[
                                                 styles.playerScoreChip,
                                                 isCurrent && styles.activePlayerScoreChip,
-                                                players.length <= 4 && styles.playerScoreChipFlexible,
-                                                isCompact && styles.playerScoreChipCompact,
                                             ]}
                                         >
-                                            <View style={styles.playerChipNameRow}>
-                                                {isCurrent && (
-                                                    <NeonText size={isCompact ? 7 : 8} color={COLORS.limeGlow} style={{ marginRight: 2 }}>▶</NeonText>
-                                                )}
-                                                <NeonText
-                                                    size={isCompact ? 9 : 10}
-                                                    weight={isCurrent ? "bold" : "normal"}
-                                                    color={isCurrent ? COLORS.neonCyan : COLORS.textMuted}
-                                                    numberOfLines={1}
-                                                    style={isCompact ? styles.playerChipNameCompact : styles.playerChipName}
-                                                >
-                                                    {p.name}
-                                                </NeonText>
-                                            </View>
                                             <NeonText
-                                                size={isCompact ? 13 : 14}
+                                                size={9}
+                                                weight={isCurrent ? 'bold' : 'normal'}
+                                                color={isCurrent ? COLORS.neonCyan : COLORS.textMuted}
+                                                numberOfLines={1}
+                                                style={styles.playerChipNameCompact}
+                                            >
+                                                {p.name}
+                                            </NeonText>
+                                            <NeonText
+                                                size={12}
                                                 weight="bold"
                                                 color={isCurrent ? COLORS.white : COLORS.textSecondary}
                                             >
@@ -798,43 +802,28 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
                                 })}
                             </ScrollView>
                         </View>
-                    </>
+                    </View>
 
-                    {!isDesktop && (
-                        <View style={styles.boardWrapper}>
-                            <ScrollView
-                                ref={scrollViewRef}
-                                style={styles.boardContainer}
-                                contentContainerStyle={styles.boardContent}
-                                horizontal
-                                bounces={false}
-                            >
-                                <ScrollView nestedScrollEnabled bounces={false} contentContainerStyle={styles.innerScrollContent}>
-                                    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                                        <View
-                                            style={styles.gridContainer}
-                                            ref={boardGridRef}
-                                            collapsable={false}
-                                        >
-                                            {renderGrid()}
-                                        </View>
-                                    </View>
-                                </ScrollView>
-                            </ScrollView>
+                    {/* FULL 15x15 BOARD FIT TO VIEWPORT (NO SCROLL CLIPPING) */}
+                    <View style={styles.boardWrapper} onLayout={handleBoardLayout}>
+                        <View
+                            style={styles.gridContainer}
+                            ref={boardGridRef}
+                            collapsable={false}
+                        >
+                            {renderGrid()}
                         </View>
-                    )}
+                    </View>
 
-                    {!isDesktop && (
-                        <View style={styles.controlsArea}>
-                            <View style={styles.rackContainer}>
-                                <NeonText size={12} color={COLORS.textDarkMuted} style={{ marginBottom: 4 }}>Your Rack:</NeonText>
-                                {renderRackTiles()}
-                            </View>
-                            <View style={styles.gameButtons}>
-                                {renderActionButtons()}
-                            </View>
+                    {/* COMPACT RACK + ACTIONS FOOTER */}
+                    <View style={styles.controlsArea}>
+                        <View style={styles.rackContainer}>
+                            {renderRackTiles()}
                         </View>
-                    )}
+                        <View style={styles.gameButtons}>
+                            {renderActionButtons()}
+                        </View>
+                    </View>
                 </View>
             )}
 
@@ -946,21 +935,44 @@ const OnlineScrabbleScreen = ({ route, navigation }) => {
                 </TouchableOpacity>
             </Modal>
 
-            <InGameOverlay />
+            <InGameOverlay
+                hideVoiceButton
+                chatAnchor={
+                    isDesktop
+                        ? { bottom: 16, right: 16 }
+                        : { top: Math.max(8, insets.top) + 48, right: 10 }
+                }
+            />
         </NeonContainer>
     );
 };
 
 const getStyles = (COLORS) => StyleSheet.create({
+    neonContainerOverride: {
+        padding: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+    },
+    toolbarCluster: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    inlineMute: {
+        position: 'relative',
+        top: 0,
+        right: 0,
+        zIndex: 1,
+    },
     loadingContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
     },
     header: {
-        paddingTop: Platform.OS === 'ios' ? 44 : 36,
-        paddingHorizontal: 12,
-        paddingBottom: 8,
+        paddingTop: 6,
+        paddingHorizontal: 10,
+        paddingBottom: 6,
         backgroundColor: COLORS.deepNightBlack,
         borderBottomWidth: 1,
         borderBottomColor: 'rgba(255, 255, 255, 0.08)',
@@ -969,7 +981,14 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 8,
+        marginBottom: 6,
+        minHeight: 38,
+    },
+    headerSecondRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingRight: 52, // Reserve clean slot for minimized Chat pill on right
     },
     titleWrap: {
         flexDirection: 'row',
@@ -1140,14 +1159,16 @@ const getStyles = (COLORS) => StyleSheet.create({
         aspectRatio: 1,
     },
     controlsArea: {
-        padding: 10,
-        backgroundColor: 'rgba(0,0,0,0.8)',
+        paddingHorizontal: 10,
+        paddingTop: 6,
+        paddingBottom: 8,
+        backgroundColor: 'rgba(0,0,0,0.75)',
         borderTopWidth: 1,
-        borderTopColor: '#333',
+        borderTopColor: 'rgba(255, 255, 255, 0.1)',
     },
     rackContainer: {
         alignItems: 'center',
-        marginBottom: 10,
+        marginBottom: 6,
     },
     rack: {
         flexDirection: 'row',
@@ -1317,21 +1338,25 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingTop: 40,
-        paddingBottom: 15,
+        paddingHorizontal: 18,
+        paddingVertical: 10,
         backgroundColor: COLORS.deepNightBlack,
         borderBottomWidth: 1,
-        borderBottomColor: '#333',
+        borderBottomColor: 'rgba(255, 255, 255, 0.1)',
     },
     desktopHeaderCenter: {
         flex: 1,
         alignItems: 'center',
     },
+    desktopHeaderRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
     desktopScoreRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 10,
+        gap: 8,
     },
     desktopMainRow: {
         flex: 1,
@@ -1342,7 +1367,7 @@ const getStyles = (COLORS) => StyleSheet.create({
     desktopBoardArea: {
         flex: 3,
         flexDirection: 'column',
-        backgroundColor: '#0a0a0a',
+        backgroundColor: 'rgba(6, 10, 22, 0.65)',
         minHeight: 0,
         overflow: 'hidden',
     },
@@ -1350,28 +1375,36 @@ const getStyles = (COLORS) => StyleSheet.create({
         flex: 1,
         width: '100%',
         minHeight: 0,
-        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 4,
     },
     desktopRackContainer: {
-        paddingVertical: 20,
+        paddingVertical: 10,
         paddingHorizontal: 10,
         backgroundColor: COLORS.deepNightBlack,
         borderTopWidth: 1,
-        borderTopColor: '#333',
+        borderTopColor: 'rgba(255, 255, 255, 0.1)',
         alignItems: 'center',
     },
     desktopRightSidebar: {
         flex: 1,
-        maxWidth: 320,
+        maxWidth: 300,
         backgroundColor: COLORS.deepNightBlack,
         borderLeftWidth: 1,
-        borderLeftColor: '#333',
-        paddingTop: 20,
+        borderLeftColor: 'rgba(255, 255, 255, 0.1)',
+        paddingTop: 16,
         zIndex: 10,
     },
+    sidebarFooter: {
+        paddingHorizontal: 16,
+        paddingBottom: 16,
+        paddingRight: 76, // Leave room for minimized Chat pill at bottom-right
+        alignItems: 'flex-start',
+    },
     desktopMiniScore: {
-        paddingHorizontal: 15,
-        paddingVertical: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
     },
     desktopControlsScroll: {
         flexGrow: 1,
@@ -1386,11 +1419,16 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         flexWrap: 'wrap',
         height: 'auto',
-        gap: 10,
+        gap: 8,
         justifyContent: 'center',
     },
     boardWrapper: {
         flex: 1,
+        width: '100%',
+        minHeight: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 2,
     },
 });
 

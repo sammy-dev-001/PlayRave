@@ -1,17 +1,19 @@
 /**
  * LudoVsAIScreen.js
- * 1–4 Player Local Ludo with automatic AI Bot fill:
- *  - Assigns each human player a distinct corner color (Pink, Cyan, Yellow, Green)
- *  - Fills empty seats up to 4 with AI Bots at the chosen difficulty
- *  - 2 dice per turn, blockades (2+ same-color tokens), safe star squares, kamikaze capture,
+ * 1–4 Player Local Ludo with automatic AI Bot fill & 1-House / 2-House VS AI modes:
+ *  - 2-House VS AI (1v1): You control 2 opposite houses (Pink & Yellow) vs 1 AI controlling 2 houses (Cyan & Green). First to bring all 8 tokens home wins.
+ *  - 1-House VS AI (4-Way): You control 1 house (Pink) vs 3 separate AI opponents (Cyan, Yellow, Green). First to bring all 4 tokens home wins.
+ *  - Local 2–4 Humans: Each human controls their color corner; empty seats fill with AI bots.
+ *  - 2 dice per turn, owner-aware blockades & capture protection, safe star squares, kamikaze capture,
  *    and bonus turn on rolling double 6.
  */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, TouchableOpacity, StyleSheet, Animated,
-  Modal, SafeAreaView, Text, Platform, useWindowDimensions,
+  Modal, StatusBar, Text, Platform, useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
@@ -114,50 +116,56 @@ const getAbsIdx = (token) => {
   return (PLAYER_START[token.player] + token.pos) % 52;
 };
 
-// ─── Per-Seat Blockade & Move Validation ──────────────────────────────────────
-const blockadeSet = (tokens) => {
+// ─── Owner-Aware Blockade & Move Validation ───────────────────────────────────
+// In 1-house mode, ownerOf(seat) is `seat-0`..`seat-3` (all distinct).
+// In 2-house mode, ownerOf(0)=ownerOf(2)='human' and ownerOf(1)=ownerOf(3)='ai'
+// so teammate houses never block or capture each other.
+const blockadeSet = (tokens, ownerOf) => {
   const counts = {};
   for (const t of tokens) {
     const ai = getAbsIdx(t);
     if (ai < 0) continue;
-    const key = `${ai}_${t.player}`;
+    const owner = ownerOf(t.player);
+    const key = `${ai}_${owner}`;
     counts[key] = (counts[key] || 0) + 1;
   }
   return counts;
 };
 
-const isBlockadedFor = (absIdx, movingPlayer, bdSet) => {
+const isBlockadedFor = (absIdx, movingSeat, bdSet, ownerOf) => {
+  const myOwner = ownerOf(movingSeat);
   for (let p = 0; p < 4; p++) {
-    if (p !== movingPlayer && (bdSet[`${absIdx}_${p}`] || 0) >= 2) {
+    const otherOwner = ownerOf(p);
+    if (otherOwner !== myOwner && (bdSet[`${absIdx}_${otherOwner}`] || 0) >= 2) {
       return true;
     }
   }
   return false;
 };
 
-const isPathClear = (token, steps, bdSet) => {
+const isPathClear = (token, steps, bdSet, ownerOf) => {
   for (let s = 1; s <= steps; s++) {
     const newPos = token.pos + s;
     if (newPos > 50) break;
     const ai = (PLAYER_START[token.player] + newPos) % 52;
-    if (isBlockadedFor(ai, token.player, bdSet)) return false;
+    if (isBlockadedFor(ai, token.player, bdSet, ownerOf)) return false;
   }
   return true;
 };
 
-const canMove = (token, dv, _allTokens, bdSet) => {
+const canMove = (token, dv, _allTokens, bdSet, ownerOf) => {
   if (token.finished) return false;
   if (token.pos === -1) {
     if (dv !== 6) return false;
     const startAbs = PLAYER_START[token.player];
-    return !isBlockadedFor(startAbs, token.player, bdSet);
+    return !isBlockadedFor(startAbs, token.player, bdSet, ownerOf);
   }
   if (token.homePos >= 0) {
     return token.homePos + dv <= 5;
   }
   const newPos = token.pos + dv;
   if (newPos > 55) return false;
-  return isPathClear(token, Math.min(dv, 51 - token.pos), bdSet);
+  return isPathClear(token, Math.min(dv, 51 - token.pos), bdSet, ownerOf);
 };
 
 // ─── Move Application & Capture ───────────────────────────────────────────────
@@ -185,12 +193,13 @@ const applyMove = (token, dv) => {
   return t;
 };
 
-const resolveCapture = (movedToken, allTokens) => {
+const resolveCapture = (movedToken, allTokens, ownerOf) => {
   const absIdx = getAbsIdx(movedToken);
   if (absIdx < 0 || SAFE_INDICES.has(absIdx)) return allTokens;
 
+  const myOwner = ownerOf(movedToken.player);
   const opponentsHere = allTokens.filter(t =>
-    t.player !== movedToken.player && getAbsIdx(t) === absIdx
+    ownerOf(t.player) !== myOwner && getAbsIdx(t) === absIdx
   );
 
   // Only capture a lone vulnerable opponent token (kamikaze crown)
@@ -208,18 +217,19 @@ const resolveCapture = (movedToken, allTokens) => {
   return allTokens;
 };
 
-// ─── Per-Seat AI Heuristics ───────────────────────────────────────────────────
-const isSquareInDanger = (absIdx, seatIdx, allTokens, bdSet) => {
+// ─── Owner-Aware AI Heuristics ────────────────────────────────────────────────
+const isSquareInDanger = (absIdx, seatIdx, allTokens, bdSet, ownerOf) => {
   if (absIdx < 0 || SAFE_INDICES.has(absIdx)) return false;
-  if ((bdSet[`${absIdx}_${seatIdx}`] || 0) >= 2) return false;
+  const myOwner = ownerOf(seatIdx);
+  if ((bdSet[`${absIdx}_${myOwner}`] || 0) >= 2) return false;
   for (let s = 1; s <= 6; s++) {
     const checkIdx = (absIdx - s + 52) % 52;
-    const oppHere = allTokens.filter(t => t.player !== seatIdx && getAbsIdx(t) === checkIdx);
+    const oppHere = allTokens.filter(t => ownerOf(t.player) !== myOwner && getAbsIdx(t) === checkIdx);
     if (oppHere.length > 0) {
       let pathClear = true;
       for (let step = 1; step <= s; step++) {
         const pathIdx = (checkIdx + step) % 52;
-        if (isBlockadedFor(pathIdx, oppHere[0].player, bdSet)) {
+        if (isBlockadedFor(pathIdx, oppHere[0].player, bdSet, ownerOf)) {
           pathClear = false;
           break;
         }
@@ -230,9 +240,10 @@ const isSquareInDanger = (absIdx, seatIdx, allTokens, bdSet) => {
   return false;
 };
 
-const scoreAIMove = (token, dv, allTokens, difficulty, aiSeat) => {
+const scoreAIMove = (token, dv, allTokens, difficulty, ownerOf) => {
   const moved = applyMove(token, dv);
-  const bdSet = blockadeSet(allTokens);
+  const bdSet = blockadeSet(allTokens, ownerOf);
+  const myOwner = ownerOf(token.player);
   let score = 0;
 
   if (moved.finished) return 1200 + Math.random() * 10;
@@ -242,7 +253,7 @@ const scoreAIMove = (token, dv, allTokens, difficulty, aiSeat) => {
   if (difficulty !== 'easy') {
     const ai = getAbsIdx(moved);
     if (ai >= 0 && !SAFE_INDICES.has(ai)) {
-      const oppHere = allTokens.filter(t => t.player !== aiSeat && getAbsIdx(t) === ai);
+      const oppHere = allTokens.filter(t => ownerOf(t.player) !== myOwner && getAbsIdx(t) === ai);
       if (oppHere.length === 1) score += 400;
     }
   }
@@ -252,17 +263,19 @@ const scoreAIMove = (token, dv, allTokens, difficulty, aiSeat) => {
     const startIdx = getAbsIdx(token);
 
     if (ai >= 0) {
-      const friendsHere = allTokens.filter(t => t.player === aiSeat && t.id !== moved.id && getAbsIdx(t) === ai).length;
+      const friendsHere = allTokens.filter(
+        t => ownerOf(t.player) === myOwner && !(t.player === moved.player && t.id === moved.id) && getAbsIdx(t) === ai
+      ).length;
       if (friendsHere >= 1) score += 150;
     }
-    if (startIdx >= 0 && isSquareInDanger(startIdx, aiSeat, allTokens, bdSet)) {
+    if (startIdx >= 0 && isSquareInDanger(startIdx, token.player, allTokens, bdSet, ownerOf)) {
       score += 200;
     }
-    if (ai >= 0 && isSquareInDanger(ai, aiSeat, allTokens, bdSet)) {
+    if (ai >= 0 && isSquareInDanger(ai, token.player, allTokens, bdSet, ownerOf)) {
       score -= 250;
     }
     if (startIdx >= 0) {
-      const friendsAtStart = allTokens.filter(t => t.player === aiSeat && getAbsIdx(t) === startIdx).length;
+      const friendsAtStart = allTokens.filter(t => ownerOf(t.player) === myOwner && getAbsIdx(t) === startIdx).length;
       if (friendsAtStart >= 2) score -= 100;
     }
   }
@@ -274,17 +287,17 @@ const scoreAIMove = (token, dv, allTokens, difficulty, aiSeat) => {
   return score + Math.random() * 5;
 };
 
-const aiPickToken = (tokens, dv, difficulty, aiSeat) => {
-  const bdSet = blockadeSet(tokens);
+const aiPickToken = (tokens, dv, difficulty, seatIndices, ownerOf) => {
+  const bdSet = blockadeSet(tokens, ownerOf);
   const movable = tokens.filter(t =>
-    t.player === aiSeat && canMove(t, dv, tokens, bdSet)
+    seatIndices.includes(t.player) && canMove(t, dv, tokens, bdSet, ownerOf)
   );
   if (!movable.length) return null;
   if (difficulty === 'easy') return movable[Math.floor(Math.random() * movable.length)];
   let best = null;
   let bestScore = -Infinity;
   for (const t of movable) {
-    const s = scoreAIMove(t, dv, tokens, difficulty, aiSeat);
+    const s = scoreAIMove(t, dv, tokens, difficulty, ownerOf);
     if (s > bestScore) { bestScore = s; best = t; }
   }
   return best;
@@ -329,28 +342,89 @@ const Die = ({ value, size, color, selected, used, style }) => (
 // ─── Component ────────────────────────────────────────────────────────────────
 const LudoVsAIScreen = ({ route, navigation }) => {
   const { COLORS: _THEME } = useTheme();
+  const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
-  const { players = [], isSinglePlayer = true, difficulty = 'medium' } = route?.params || {};
+  const {
+    players = [],
+    isSinglePlayer = true,
+    housesPerPlayer = 1,
+    difficulty = 'medium',
+  } = route?.params || {};
 
-  const BOARD_PX = useMemo(() => Math.floor(Math.min(SW - 14, SH - 250, 460)), [SW, SH]);
+  const isTwoHouseMode = isSinglePlayer && housesPerPlayer === 2;
+
+  const BOARD_PX = useMemo(() => {
+    const availW = SW - 14 - insets.left - insets.right;
+    const availH = SH - insets.top - insets.bottom - 265;
+    return Math.max(240, Math.floor(Math.min(availW, availH, 460)));
+  }, [SW, SH, insets.top, insets.bottom, insets.left, insets.right]);
   const CELL = useMemo(() => Math.max(16, Math.floor(BOARD_PX / GRID)), [BOARD_PX]);
 
-  const seats = useMemo(() => buildLudoSeats(players, isSinglePlayer), [players, isSinglePlayer]);
-  const seatsRef = useRef(seats);
-  useEffect(() => { seatsRef.current = seats; }, [seats]);
+  const seats = useMemo(
+    () => buildLudoSeats(players, isSinglePlayer, isTwoHouseMode ? 2 : 1),
+    [players, isSinglePlayer, isTwoHouseMode]
+  );
+
+  // Build turn controllers: 2 controllers in 2-house 1v1 mode, 4 controllers in 1-house mode
+  const controllers = useMemo(() => {
+    if (isTwoHouseMode) {
+      return [
+        {
+          id: 'human',
+          name: seats[0].name,
+          isAI: false,
+          seatIndices: [0, 2],
+          color: PLAYER_COLOR[0],
+          secondaryColor: PLAYER_COLOR[2],
+          darkBg: PLAYER_DARK[0],
+          colorName: 'Pink & Yellow',
+        },
+        {
+          id: 'ai',
+          name: 'AI',
+          isAI: true,
+          seatIndices: [1, 3],
+          color: PLAYER_COLOR[1],
+          secondaryColor: PLAYER_COLOR[3],
+          darkBg: PLAYER_DARK[1],
+          colorName: 'Cyan & Green',
+        },
+      ];
+    }
+    return seats.map((s) => ({
+      id: s.ownerId,
+      name: s.name,
+      isAI: s.isAI,
+      seatIndices: [s.idx],
+      color: s.color,
+      secondaryColor: null,
+      darkBg: PLAYER_DARK[s.idx],
+      colorName: s.colorName,
+    }));
+  }, [seats, isTwoHouseMode]);
+
+  const ownerOfSeat = useCallback(
+    (seatIdx) => seats[seatIdx]?.ownerId || `seat-${seatIdx}`,
+    [seats]
+  );
+
+  const controllersRef = useRef(controllers);
+  useEffect(() => { controllersRef.current = controllers; }, [controllers]);
+  const ownerOfRef = useRef(ownerOfSeat);
+  useEffect(() => { ownerOfRef.current = ownerOfSeat; }, [ownerOfSeat]);
 
   // Game state
   const [tokens, setTokens] = useState(makeTokens);
-  const [turnSeat, setTurnSeat] = useState(0); // 0 | 1 | 2 | 3
+  const [turnIdx, setTurnIdx] = useState(0); // 0..controllers.length-1
   const [dice, setDice] = useState([1, 1]);
   const [usedDice, setUsedDice] = useState([false, false]);
   const [selectedDie, setSelectedDie] = useState(null);
   const [rolled, setRolled] = useState(false);
   const [movable, setMovable] = useState([]);
-  const [winner, setWinner] = useState(null); // seat object
+  const [winner, setWinner] = useState(null); // controller object
   const [isRolling, setIsRolling] = useState(false);
   const [showWinner, setShowWinner] = useState(false);
-  const [message, setMessage] = useState(() => `${seats[0].name}'s turn (${seats[0].colorName})! Roll dice.`);
+  const [message, setMessage] = useState(() => `${controllers[0].name}'s turn (${controllers[0].colorName})! Roll dice.`);
   const [winScale] = useState(() => new Animated.Value(0));
 
   // Refs
@@ -398,50 +472,54 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     Animated.parallel([make(diceShake[0]), make(diceShake[1])]).start();
   }, [diceShake]);
 
-  const computeMovable = (dv, currentTokens, seatIdx) => {
-    const bdSet = blockadeSet(currentTokens);
+  const computeMovable = useCallback((dv, currentTokens, seatIndices) => {
+    const ownerFn = ownerOfRef.current;
+    const bdSet = blockadeSet(currentTokens, ownerFn);
     return currentTokens.filter(t =>
-      t.player === seatIdx && canMove(t, dv, currentTokens, bdSet)
+      seatIndices.includes(t.player) && canMove(t, dv, currentTokens, bdSet, ownerFn)
     );
-  };
+  }, []);
 
-  const isSeatDone = (tks, seatIdx) =>
-    tks.filter(t => t.player === seatIdx).every(t => t.finished);
+  const isControllerDone = (tks, seatIndices) =>
+    tks.filter(t => seatIndices.includes(t.player)).every(t => t.finished);
 
-  const advanceTurn = useCallback((fromSeat, diceVals) => {
+  const advanceTurn = useCallback((fromTurnIdx, diceVals) => {
     const rolledDouble6 = diceVals[0] === 6 && diceVals[1] === 6;
     setRolled(false);
     setMovable([]);
     setSelectedDie(null);
     setUsedDice([false, false]);
 
+    const list = controllersRef.current;
     if (rolledDouble6) {
-      const seat = seatsRef.current[fromSeat];
-      setMessage(`🎲 ${seat.name} rolled double 6! Roll again!`);
+      const ctrl = list[fromTurnIdx];
+      setMessage(`${ctrl.name} rolled double 6! Roll again!`);
       return;
     }
 
-    const nextSeatIdx = (fromSeat + 1) % 4;
-    const nextSeat = seatsRef.current[nextSeatIdx];
-    setTurnSeat(nextSeatIdx);
+    const nextIdx = (fromTurnIdx + 1) % list.length;
+    const nextCtrl = list[nextIdx];
+    setTurnIdx(nextIdx);
     setMessage(
-      nextSeat.isAI
-        ? `${nextSeat.name} (${nextSeat.colorName}) is thinking…`
-        : `${nextSeat.name}'s turn (${nextSeat.colorName})! Tap to roll.`
+      nextCtrl.isAI
+        ? `${nextCtrl.name} (${nextCtrl.colorName}) is thinking…`
+        : `${nextCtrl.name}'s turn (${nextCtrl.colorName})! Tap to roll.`
     );
   }, []);
 
-  const executeHumanMove = useCallback((token, dieIdx, currentDice, currentUsedDice, currentTokens, seatIdx) => {
+  const executeHumanMove = useCallback((token, dieIdx, currentDice, currentUsedDice, currentTokens, currentTurnIdx) => {
+    const ctrl = controllersRef.current[currentTurnIdx];
+    const ownerFn = ownerOfRef.current;
     const dv = currentDice[dieIdx];
-    const bdSet = blockadeSet(currentTokens);
-    if (!canMove(token, dv, currentTokens, bdSet)) return;
+    const bdSet = blockadeSet(currentTokens, ownerFn);
+    if (!canMove(token, dv, currentTokens, bdSet, ownerFn)) return;
 
     HapticService.impact('light');
     const moved = applyMove(token, dv);
     let nextTokens = currentTokens.map(t =>
       t.player === token.player && t.id === token.id ? moved : t
     );
-    nextTokens = resolveCapture(moved, nextTokens);
+    nextTokens = resolveCapture(moved, nextTokens, ownerFn);
 
     setTokens(nextTokens);
     setMovable([]);
@@ -450,9 +528,8 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     newUsed[dieIdx] = true;
     setSelectedDie(null);
 
-    if (isSeatDone(nextTokens, seatIdx)) {
-      const winSeat = seatsRef.current[seatIdx];
-      setWinner(winSeat);
+    if (isControllerDone(nextTokens, ctrl.seatIndices)) {
+      setWinner(ctrl);
       Animated.spring(winScale, { toValue: 1, friction: 5, tension: 80, useNativeDriver: USE_NATIVE_DRIVER }).start();
       addTimeout(() => setShowWinner(true), 500);
       return;
@@ -460,11 +537,11 @@ const LudoVsAIScreen = ({ route, navigation }) => {
 
     const otherIdx = dieIdx === 0 ? 1 : 0;
     if (!newUsed[otherIdx]) {
-      const mv2 = computeMovable(currentDice[otherIdx], nextTokens, seatIdx);
+      const mv2 = computeMovable(currentDice[otherIdx], nextTokens, ctrl.seatIndices);
       if (mv2.length > 0) {
         if (mv2.length === 1) {
           setUsedDice(newUsed);
-          addTimeout(() => executeHumanMove(mv2[0], otherIdx, currentDice, newUsed, nextTokens, seatIdx), 380);
+          addTimeout(() => executeHumanMove(mv2[0], otherIdx, currentDice, newUsed, nextTokens, currentTurnIdx), 380);
         } else {
           setUsedDice(newUsed);
           setMovable(mv2);
@@ -476,13 +553,13 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     }
 
     setUsedDice([true, true]);
-    advanceTurn(seatIdx, currentDice);
-  }, [advanceTurn, addTimeout, winScale]);
+    advanceTurn(currentTurnIdx, currentDice);
+  }, [advanceTurn, addTimeout, winScale, computeMovable]);
 
-  const activeSeat = seats[turnSeat] || seats[0];
+  const activeCtrl = controllers[turnIdx] || controllers[0];
 
   const rollDice = useCallback(() => {
-    if (rolled || winner || activeSeat.isAI || isRolling) return;
+    if (rolled || winner || activeCtrl.isAI || isRolling) return;
     setIsRolling(true);
     HapticService.impact('medium');
     shakeDice();
@@ -506,54 +583,54 @@ const LudoVsAIScreen = ({ route, navigation }) => {
         setIsRolling(false);
         HapticService.notification('success');
 
-        const mv1 = computeMovable(d1, tokenRef.current, turnSeat);
-        const mv2 = computeMovable(d2, tokenRef.current, turnSeat);
+        const mv1 = computeMovable(d1, tokenRef.current, activeCtrl.seatIndices);
+        const mv2 = computeMovable(d2, tokenRef.current, activeCtrl.seatIndices);
         if (mv1.length === 0 && mv2.length === 0) {
-          setMessage(`${activeSeat.name}: No moves available! Passing…`);
-          addTimeout(() => advanceTurn(turnSeat, currentDice), 1100);
+          setMessage(`${activeCtrl.name}: No moves available! Passing…`);
+          addTimeout(() => advanceTurn(turnIdx, currentDice), 1100);
         } else {
           const allMovable = [...mv1, ...mv2].filter(
             (v, i, a) => a.findIndex(t => t.player === v.player && t.id === v.id) === i
           );
           setMovable(allMovable);
-          setMessage(`${activeSeat.name}: Select a die or tap a glowing token.`);
+          setMessage(`${activeCtrl.name}: Select a die or tap a glowing token.`);
         }
       }
     }, 50);
-  }, [rolled, winner, activeSeat, isRolling, shakeDice, turnSeat, advanceTurn, addTimeout]);
+  }, [rolled, winner, activeCtrl, isRolling, shakeDice, turnIdx, advanceTurn, addTimeout, computeMovable]);
 
   const selectDie = (idx) => {
-    if (!rolled || usedDice[idx] || activeSeat.isAI || winner) return;
+    if (!rolled || usedDice[idx] || activeCtrl.isAI || winner) return;
     HapticService.impact('light');
-    const mv = computeMovable(dice[idx], tokenRef.current, turnSeat);
+    const mv = computeMovable(dice[idx], tokenRef.current, activeCtrl.seatIndices);
 
     if (mv.length === 1) {
-      executeHumanMove(mv[0], idx, dice, usedDice, tokenRef.current, turnSeat);
+      executeHumanMove(mv[0], idx, dice, usedDice, tokenRef.current, turnIdx);
     } else {
       setSelectedDie(idx);
       setMovable(mv);
       setMessage(
         mv.length === 0
           ? `No moves for ${dice[idx]}. Try the other die.`
-          : `${activeSeat.name}: Now tap a glowing token.`
+          : `${activeCtrl.name}: Now tap a glowing token.`
       );
     }
   };
 
   const moveHumanToken = useCallback((token) => {
-    if (!rolled || activeSeat.isAI || token.player !== turnSeat) return;
+    if (!rolled || activeCtrl.isAI || !activeCtrl.seatIndices.includes(token.player)) return;
 
     if (selectedDie !== null) {
-      executeHumanMove(token, selectedDie, dice, usedDice, tokenRef.current, turnSeat);
+      executeHumanMove(token, selectedDie, dice, usedDice, tokenRef.current, turnIdx);
     } else {
-      const can1 = !usedDice[0] && computeMovable(dice[0], tokenRef.current, turnSeat)
+      const can1 = !usedDice[0] && computeMovable(dice[0], tokenRef.current, activeCtrl.seatIndices)
         .some(t => t.player === token.player && t.id === token.id);
-      const can2 = !usedDice[1] && computeMovable(dice[1], tokenRef.current, turnSeat)
+      const can2 = !usedDice[1] && computeMovable(dice[1], tokenRef.current, activeCtrl.seatIndices)
         .some(t => t.player === token.player && t.id === token.id);
 
       const options = [];
-      if (can1) options.push(() => executeHumanMove(token, 0, dice, usedDice, tokenRef.current, turnSeat));
-      if (can2) options.push(() => executeHumanMove(token, 1, dice, usedDice, tokenRef.current, turnSeat));
+      if (can1) options.push(() => executeHumanMove(token, 0, dice, usedDice, tokenRef.current, turnIdx));
+      if (can2) options.push(() => executeHumanMove(token, 1, dice, usedDice, tokenRef.current, turnIdx));
 
       if (options.length === 1) {
         options[0]();
@@ -562,12 +639,12 @@ const LudoVsAIScreen = ({ route, navigation }) => {
         HapticService.notification('warning');
       }
     }
-  }, [selectedDie, rolled, activeSeat.isAI, turnSeat, dice, usedDice, executeHumanMove]);
+  }, [selectedDie, rolled, activeCtrl, turnIdx, dice, usedDice, executeHumanMove, computeMovable]);
 
   // ── AI Bot Turn Effect ─────────────────────────────────────────────────────
   useEffect(() => {
-    const seat = seatsRef.current[turnSeat];
-    if (winner || !seat?.isAI || rolled) return;
+    const ctrl = controllersRef.current[turnIdx];
+    if (winner || !ctrl?.isAI || rolled) return;
 
     const delayRoll = { easy: 750, medium: 1000, hard: 1200 }[difficulty] ?? 1000;
 
@@ -581,6 +658,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       shakeDice();
 
       addTimeout(() => {
+        const ownerFn = ownerOfRef.current;
         let current = tokenRef.current;
         const used = [false, false];
 
@@ -588,14 +666,14 @@ const LudoVsAIScreen = ({ route, navigation }) => {
         for (let pass = 0; pass < 2; pass++) {
           for (let i = 0; i < 2; i++) {
             if (used[i]) continue;
-            const chosen = aiPickToken(current, diceVals[i], difficulty, turnSeat);
+            const chosen = aiPickToken(current, diceVals[i], difficulty, ctrl.seatIndices, ownerFn);
             if (!chosen) continue;
 
             const moved = applyMove(chosen, diceVals[i]);
             let next = current.map(t =>
               t.player === chosen.player && t.id === chosen.id ? moved : t
             );
-            next = resolveCapture(moved, next);
+            next = resolveCapture(moved, next, ownerFn);
             current = next;
             used[i] = true;
           }
@@ -604,26 +682,26 @@ const LudoVsAIScreen = ({ route, navigation }) => {
         setTokens(current);
         setUsedDice([true, true]);
 
-        if (isSeatDone(current, turnSeat)) {
-          setWinner(seat);
+        if (isControllerDone(current, ctrl.seatIndices)) {
+          setWinner(ctrl);
           Animated.spring(winScale, { toValue: 1, friction: 5, tension: 80, useNativeDriver: USE_NATIVE_DRIVER }).start();
           addTimeout(() => setShowWinner(true), 500);
           return;
         }
 
         addTimeout(() => {
-          advanceTurn(turnSeat, diceVals);
+          advanceTurn(turnIdx, diceVals);
         }, 550);
       }, delayRoll * 0.65);
     }, delayRoll);
 
     return () => clearTimeout(t1);
-  }, [turnSeat, rolled, winner, difficulty, addTimeout, shakeDice, advanceTurn, winScale]);
+  }, [turnIdx, rolled, winner, difficulty, addTimeout, shakeDice, advanceTurn, winScale]);
 
   const reset = () => {
     clearAllTimers();
     setTokens(makeTokens());
-    setTurnSeat(0);
+    setTurnIdx(0);
     setDice([1, 1]);
     setUsedDice([false, false]);
     setSelectedDie(null);
@@ -631,7 +709,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     setMovable([]);
     setWinner(null);
     setShowWinner(false);
-    setMessage(`${seats[0].name}'s turn (${seats[0].colorName})! Roll dice.`);
+    setMessage(`${controllers[0].name}'s turn (${controllers[0].colorName})! Roll dice.`);
     winScale.setValue(0);
   };
 
@@ -695,7 +773,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
             ty = off.y * CELL;
           }
 
-          const canTapToken = isMovable && !activeSeat.isAI && t.player === turnSeat;
+          const canTapToken = isMovable && !activeCtrl.isAI && activeCtrl.seatIndices.includes(t.player);
           const baseScale = isStacked ? (isMovable ? 0.88 : 0.68) : (isMovable ? 1.06 : 0.94);
 
           return (
@@ -757,7 +835,18 @@ const LudoVsAIScreen = ({ route, navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <View
+      style={[
+        styles.screen,
+        {
+          paddingTop: insets.top,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
       <LinearGradient
         colors={['#070714', '#0D0B21', '#070714']}
         start={{ x: 0, y: 0 }}
@@ -770,43 +859,61 @@ const LudoVsAIScreen = ({ route, navigation }) => {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color="#aaa" />
         </TouchableOpacity>
-        <NeonText size={19} weight="bold" glow>NEON LUDO</NeonText>
+        <View style={styles.headerCenter}>
+          <NeonText size={19} weight="bold" glow>NEON LUDO</NeonText>
+          {isTwoHouseMode && (
+            <NeonText size={9} color="#00FFFF" weight="bold">2 HOUSES · 1v1</NeonText>
+          )}
+        </View>
         <View style={{ width: 36 }} />
       </View>
 
-      {/* 4-Seat Score Bar */}
+      {/* Score Bar (2 team cards in 2-house mode; 4 seat cards in 1-house mode) */}
       <View style={styles.scoreBar}>
-        {seats.map(seat => {
-          const finishedCount = tokens.filter(t => t.player === seat.idx && t.finished).length;
-          const isActive = !winner && turnSeat === seat.idx;
+        {controllers.map((ctrl, cIdx) => {
+          const isActive = !winner && turnIdx === cIdx;
           return (
-            <View key={seat.idx} style={[styles.scoreBadge, {
-              borderColor: seat.color,
-              backgroundColor: PLAYER_DARK[seat.idx],
-              shadowColor: seat.color,
+            <View key={ctrl.id} style={[styles.scoreBadge, {
+              borderColor: ctrl.color,
+              backgroundColor: ctrl.darkBg,
+              shadowColor: ctrl.color,
               shadowOpacity: isActive ? 1 : 0.15,
               shadowRadius: isActive ? 12 : 3,
               elevation: isActive ? 12 : 2,
               opacity: isActive ? 1 : 0.72,
             }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%' }}>
-                {seat.isAI && <Ionicons name="hardware-chip-outline" size={10} color={seat.color} />}
-                <NeonText size={10} color={seat.color} weight="bold" numberOfLines={1}>
-                  {seat.name}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
+                {ctrl.isAI && <Ionicons name="hardware-chip-outline" size={10} color={ctrl.color} />}
+                <NeonText size={10} color={ctrl.color} weight="bold" numberOfLines={1}>
+                  {ctrl.name}
                 </NeonText>
+                {ctrl.secondaryColor && (
+                  <View style={{ flexDirection: 'row', gap: 3, marginLeft: 2 }}>
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: ctrl.color }} />
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: ctrl.secondaryColor }} />
+                  </View>
+                )}
               </View>
               <View style={styles.pipRow}>
-                {[0, 1, 2, 3].map(i => (
-                  <View key={i} style={[styles.pip, i < finishedCount ? {
-                    backgroundColor: seat.color,
-                    shadowColor: seat.color,
-                    shadowOpacity: 1,
-                    shadowRadius: 4,
-                    elevation: 4,
-                  } : {
-                    backgroundColor: '#222',
-                  }]} />
-                ))}
+                {ctrl.seatIndices.map((sIdx) => {
+                  const finishedCount = tokens.filter(t => t.player === sIdx && t.finished).length;
+                  const sColor = PLAYER_COLOR[sIdx];
+                  return (
+                    <View key={sIdx} style={{ flexDirection: 'row', gap: 2.5, marginHorizontal: ctrl.seatIndices.length > 1 ? 3 : 0 }}>
+                      {[0, 1, 2, 3].map(i => (
+                        <View key={i} style={[styles.pip, i < finishedCount ? {
+                          backgroundColor: sColor,
+                          shadowColor: sColor,
+                          shadowOpacity: 1,
+                          shadowRadius: 4,
+                          elevation: 4,
+                        } : {
+                          backgroundColor: '#222',
+                        }]} />
+                      ))}
+                    </View>
+                  );
+                })}
               </View>
             </View>
           );
@@ -816,7 +923,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       {/* Turn Status Message */}
       <NeonText
         size={12}
-        color={activeSeat.color}
+        color={activeCtrl.color}
         style={{ textAlign: 'center', marginHorizontal: 16, marginBottom: 4 }}
       >
         {message}
@@ -825,10 +932,10 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       {/* Board */}
       <View style={[styles.boardWrap, { minHeight: CELL * GRID + 8 }]}>
         <View style={[styles.board, { width: CELL * GRID, height: CELL * GRID }]}>
-          <LudoHomeBase color={PLAYER_COLOR[0]} top={9 * CELL} left={0} size={6 * CELL} label={seats[0].name} isActive={turnSeat === 0 && !winner} />
-          <LudoHomeBase color={PLAYER_COLOR[1]} top={0} left={0} size={6 * CELL} label={seats[1].name} isActive={turnSeat === 1 && !winner} />
-          <LudoHomeBase color={PLAYER_COLOR[2]} top={0} left={9 * CELL} size={6 * CELL} label={seats[2].name} isActive={turnSeat === 2 && !winner} />
-          <LudoHomeBase color={PLAYER_COLOR[3]} top={9 * CELL} left={9 * CELL} size={6 * CELL} label={seats[3].name} isActive={turnSeat === 3 && !winner} />
+          <LudoHomeBase color={PLAYER_COLOR[0]} top={9 * CELL} left={0} size={6 * CELL} label={seats[0].name} isActive={activeCtrl.seatIndices.includes(0) && !winner} />
+          <LudoHomeBase color={PLAYER_COLOR[1]} top={0} left={0} size={6 * CELL} label={seats[1].name} isActive={activeCtrl.seatIndices.includes(1) && !winner} />
+          <LudoHomeBase color={PLAYER_COLOR[2]} top={0} left={9 * CELL} size={6 * CELL} label={seats[2].name} isActive={activeCtrl.seatIndices.includes(2) && !winner} />
+          <LudoHomeBase color={PLAYER_COLOR[3]} top={9 * CELL} left={9 * CELL} size={6 * CELL} label={seats[3].name} isActive={activeCtrl.seatIndices.includes(3) && !winner} />
           <LudoCenterGoal size={3 * CELL} top={6 * CELL} left={6 * CELL} />
 
           <View style={{ flex: 1, zIndex: 10 }} pointerEvents="box-none">
@@ -845,21 +952,21 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       <TouchableOpacity
         style={styles.diceArea}
         activeOpacity={1}
-        onPress={() => { if (!rolled && !activeSeat.isAI) rollDice(); }}
+        onPress={() => { if (!rolled && !activeCtrl.isAI) rollDice(); }}
       >
         <View style={styles.diceRow} pointerEvents="box-none">
           {[0, 1].map(idx => {
-            const canSelect = rolled && !usedDice[idx] && !activeSeat.isAI && !winner;
+            const canSelect = rolled && !usedDice[idx] && !activeCtrl.isAI && !winner;
             return (
               <Animated.View key={idx} style={{ transform: [{ translateX: diceShake[idx] }] }}>
                 <TouchableOpacity
-                  onPress={() => canSelect ? selectDie(idx) : (!rolled && !activeSeat.isAI ? rollDice() : null)}
+                  onPress={() => canSelect ? selectDie(idx) : (!rolled && !activeCtrl.isAI ? rollDice() : null)}
                   activeOpacity={0.8}
                 >
                   <Die
                     value={dice[idx]}
                     size={52}
-                    color={activeSeat.color}
+                    color={activeCtrl.color}
                     selected={selectedDie === idx}
                     used={usedDice[idx]}
                     style={{ marginHorizontal: 10 }}
@@ -870,22 +977,22 @@ const LudoVsAIScreen = ({ route, navigation }) => {
           })}
         </View>
 
-        {!rolled && !activeSeat.isAI && !winner && (
-          <TouchableOpacity style={[styles.rollBtn, { borderColor: activeSeat.color, backgroundColor: `${activeSeat.color}14` }]} onPress={rollDice}>
-            <Ionicons name="dice-outline" size={20} color={activeSeat.color} />
-            <NeonText size={14} color={activeSeat.color} weight="bold" style={{ marginLeft: 8 }}>
-              ROLL DICE ({activeSeat.name.toUpperCase()})
+        {!rolled && !activeCtrl.isAI && !winner && (
+          <TouchableOpacity style={[styles.rollBtn, { borderColor: activeCtrl.color, backgroundColor: `${activeCtrl.color}14` }]} onPress={rollDice}>
+            <Ionicons name="dice-outline" size={20} color={activeCtrl.color} />
+            <NeonText size={14} color={activeCtrl.color} weight="bold" style={{ marginLeft: 8 }}>
+              ROLL DICE ({activeCtrl.name.toUpperCase()})
             </NeonText>
           </TouchableOpacity>
         )}
 
-        {activeSeat.isAI && !winner && (
-          <NeonText size={11} color={activeSeat.color} style={{ marginTop: 6 }}>
-            {activeSeat.name} is rolling…
+        {activeCtrl.isAI && !winner && (
+          <NeonText size={11} color={activeCtrl.color} style={{ marginTop: 6 }}>
+            {activeCtrl.name} is rolling…
           </NeonText>
         )}
 
-        {rolled && !activeSeat.isAI && !winner && (
+        {rolled && !activeCtrl.isAI && !winner && (
           <NeonText size={10} color="#777" style={{ marginTop: 4 }}>
             {usedDice[0] && usedDice[1]
               ? 'Both dice used'
@@ -903,7 +1010,11 @@ const LudoVsAIScreen = ({ route, navigation }) => {
             shadowColor: winner?.color || '#FFD700',
             shadowOpacity: 0.9, shadowRadius: 30, elevation: 30,
           }]}>
-            <Text style={{ fontSize: 64 }}>{winner?.isAI ? '🤖' : '🏆'}</Text>
+            <Ionicons
+              name={winner?.isAI ? 'hardware-chip-outline' : 'trophy'}
+              size={58}
+              color={winner?.color || '#FFD700'}
+            />
             <NeonText size={28} weight="bold" glow
               color={winner?.color || '#FFD700'}
               style={{ marginTop: 8, textAlign: 'center' }}
@@ -911,7 +1022,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
               {`${(winner?.name || 'PLAYER').toUpperCase()} WINS!`}
             </NeonText>
             <NeonText size={13} color="#777" style={{ marginTop: 8, marginBottom: 24, textAlign: 'center' }}>
-              All 4 tokens of {winner?.colorName} reached home!
+              All {isTwoHouseMode ? 8 : 4} tokens of {winner?.colorName} reached home!
             </NeonText>
             <NeonButton title="PLAY AGAIN" onPress={reset} variant="primary" />
             <View style={{ height: 10 }} />
@@ -921,7 +1032,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
           </Animated.View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -938,7 +1049,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12, paddingTop: Platform.OS === 'ios' ? 8 : 12, paddingBottom: 2,
+    paddingHorizontal: 12, paddingTop: 6, paddingBottom: 2,
+  },
+  headerCenter: {
+    alignItems: 'center',
   },
   backBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
   scoreBar: {
@@ -987,7 +1101,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center',
   },
   diceArea: {
-    alignItems: 'center', paddingVertical: 8, paddingBottom: 20,
+    alignItems: 'center', paddingVertical: 8, paddingBottom: 14,
   },
   diceRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   rollBtn: {

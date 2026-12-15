@@ -10,7 +10,7 @@ const AGORA_APP_ID = 'f258296bc0cd4d729d2a1f2f8b8df5b2';
 // Backend base URL for token generation
 const BACKEND_URL = process.env.EXPO_PUBLIC_API_URL
     || (typeof window !== 'undefined' && window.__BACKEND_URL__)
-    || 'https://playrave-backend.onrender.com';
+    || 'https://playrave-59ud.onrender.com';
 
 class VoiceService {
     constructor() {
@@ -25,6 +25,24 @@ class VoiceService {
         this.onAudioVolumeIndication = null;
         this.isInitialized = false;
         this.isWeb = Platform.OS === 'web';
+        this.listeners = new Set();
+    }
+
+    subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    _notify() {
+        const snapshot = {
+            isInitialized: this.isInitialized,
+            isJoined: this.isJoined,
+            isMuted: this.isMuted,
+            channelName: this.channelName,
+        };
+        this.listeners.forEach((cb) => {
+            try { cb(snapshot); } catch (_) { /* ignore listener errors */ }
+        });
     }
 
     async init() {
@@ -96,6 +114,7 @@ class VoiceService {
             });
 
             this.isInitialized = true;
+            this._notify();
             console.log('VoiceService: Web SDK initialized successfully');
             return true;
         } catch (error) {
@@ -106,11 +125,18 @@ class VoiceService {
 
     async joinChannel(channelName, uid = 0) {
         if (!this.isInitialized) {
-            console.warn('VoiceService: Not initialized');
-            return false;
+            const ready = await this.init();
+            if (!ready) return false;
+        }
+
+        if (this.isJoined && this.channelName === channelName && this.client?.connectionState === 'CONNECTED') {
+            return true;
         }
 
         try {
+            if (this.isJoined && this.channelName && this.channelName !== channelName) {
+                await this.leaveChannel();
+            }
             this.channelName = channelName;
 
             if (this.isWeb) {
@@ -152,6 +178,8 @@ class VoiceService {
             await this.client.publish([this.localAudioTrack]);
 
             this.isJoined = true;
+            this.isMuted = false;
+            this._notify();
             console.log('VoiceService: Joined web channel:', channelName);
             return true;
         } catch (error) {
@@ -212,7 +240,9 @@ class VoiceService {
             }
 
             this.isJoined = false;
+            this.isMuted = false;
             this.channelName = null;
+            this._notify();
             console.log('VoiceService: Left channel');
         } catch (error) {
             console.error('VoiceService: Leave channel error:', error);
@@ -220,12 +250,18 @@ class VoiceService {
     }
 
     toggleMute() {
+        if (!this.isJoined) return this.isMuted;
         this.isMuted = !this.isMuted;
 
-        if (this.isWeb && this.localAudioTrack) {
-            this.localAudioTrack.setMuted(this.isMuted).catch(e => console.error("Agora mute error:", e));
+        if (this.isWeb) {
+            if (this.localAudioTrack) {
+                this.localAudioTrack.setMuted(this.isMuted).catch(e => console.error('Agora mute error:', e));
+            } else if (!this.isMuted) {
+                this.restartMicTrack();
+            }
         }
 
+        this._notify();
         console.log('VoiceService: Muted:', this.isMuted);
         return this.isMuted;
     }

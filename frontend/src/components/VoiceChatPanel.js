@@ -5,26 +5,32 @@ import { useThemeVisuals } from '../context/ThemeContext';
 import GlassView from './GlassView';
 import VoiceService from '../services/VoiceService';
 
-const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
+const VoiceChatPanel = ({ roomId, playerName, visible = true, compact = false }) => {
     const { COLORS, theme, reduceMotion } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const styles = useMemo(() => getStyles(COLORS, compact), [COLORS, compact]);
 
-    // ── Sync with VoiceService singleton on mount ─────────────────────────
-    // VoiceService persists across screens (lobby → game). We read its actual
-    // current state instead of blindly defaulting to false/true, so the button
-    // always reflects the real mic state.
+    // ── Sync with VoiceService singleton on mount & live changes ─────────
     const [isAvailable, setIsAvailable] = useState(() => VoiceService.isInitialized);
     const [isConnected, setIsConnected] = useState(() => VoiceService.isJoined);
     const [isMuted, setIsMuted] = useState(() => VoiceService.isMuted);
     const [isRecovering, setIsRecovering] = useState(false);
+    const [isJoining, setIsJoining] = useState(false);
     const pulseAnim = useRef(new Animated.Value(1)).current;
     const isConnectedRef = useRef(VoiceService.isJoined);
 
-    // Keep ref in sync with state for use in event listeners
     useEffect(() => {
         isConnectedRef.current = isConnected;
     }, [isConnected]);
+
+    useEffect(() => {
+        if (typeof VoiceService.subscribe !== 'function') return undefined;
+        return VoiceService.subscribe((snap) => {
+            setIsAvailable(snap.isInitialized);
+            setIsConnected(snap.isJoined);
+            setIsMuted(Boolean(snap.isMuted));
+        });
+    }, []);
 
     useEffect(() => {
         initVoice();
@@ -40,11 +46,13 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
         if (Platform.OS === 'web') {
             // Browser tab visibility change (covers phone call interruption on mobile browsers)
             const handleVisibilityChange = async () => {
-                if (document.visibilityState === 'visible' && isConnectedRef.current) {
-                    console.log('VoiceChatPanel: Tab regained focus — restarting mic track...');
+                if (document.visibilityState === 'visible' && isConnectedRef.current && typeof VoiceService.restartMicTrack === 'function') {
                     setIsRecovering(true);
-                    await VoiceService.restartMicTrack();
-                    setIsRecovering(false);
+                    try {
+                        await VoiceService.restartMicTrack();
+                    } finally {
+                        setIsRecovering(false);
+                    }
                 }
             };
             document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -54,11 +62,13 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
         } else {
             // Native: AppState active/background transitions
             const subscription = AppState.addEventListener('change', async (nextState) => {
-                if (nextState === 'active' && isConnectedRef.current) {
-                    console.log('VoiceChatPanel: App foregrounded — restarting mic track...');
+                if (nextState === 'active' && isConnectedRef.current && typeof VoiceService.restartMicTrack === 'function') {
                     setIsRecovering(true);
-                    await VoiceService.restartMicTrack();
-                    setIsRecovering(false);
+                    try {
+                        await VoiceService.restartMicTrack();
+                    } finally {
+                        setIsRecovering(false);
+                    }
                 }
             });
             return () => subscription.remove();
@@ -84,13 +94,20 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
         // If already initialised (e.g. from lobby), just sync state — don't re-init
         if (VoiceService.isInitialized) {
             setIsAvailable(true);
-            
-            // Check if we silently disconnected (e.g., from backgrounding/reconnecting)
-            if (VoiceService.isJoined) {
+            setIsConnected(VoiceService.isJoined);
+            setIsMuted(Boolean(VoiceService.isMuted));
+
+            if (VoiceService.isJoined && typeof VoiceService.rejoinChannel === 'function') {
                 setIsRecovering(true);
-                const recovered = await VoiceService.rejoinChannel();
-                setIsConnected(recovered);
-                setIsRecovering(false);
+                try {
+                    const recovered = await VoiceService.rejoinChannel();
+                    setIsConnected(Boolean(recovered));
+                    setIsMuted(Boolean(VoiceService.isMuted));
+                } catch (err) {
+                    console.warn('VoiceChatPanel: rejoinChannel failed:', err?.message);
+                } finally {
+                    setIsRecovering(false);
+                }
             }
             return;
         }
@@ -99,14 +116,20 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
     };
 
     const handlePress = async () => {
+        if (isRecovering || isJoining) return;
         if (!isConnected) {
             if (!roomId) return;
-            const success = await VoiceService.joinChannel(`playrave-${roomId}`);
-            setIsConnected(success);
-            if (success) setIsMuted(false);
+            setIsJoining(true);
+            try {
+                const success = await VoiceService.joinChannel(`playrave-${roomId}`);
+                setIsConnected(Boolean(success));
+                if (success) setIsMuted(Boolean(VoiceService.isMuted));
+            } finally {
+                setIsJoining(false);
+            }
         } else {
-            const muted = VoiceService.toggleMute();
-            setIsMuted(muted);
+            const muted = await Promise.resolve(VoiceService.toggleMute());
+            setIsMuted(Boolean(muted));
         }
     };
 
@@ -119,8 +142,10 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
 
     if (!visible || !isAvailable) return null;
 
-    // Choose the icon: recovering shows a spinner-like 'sync' icon
-    const iconName = isRecovering
+    const isBusy = isRecovering || isJoining;
+
+    // Choose the icon: recovering/joining shows a spinner-like 'sync' icon
+    const iconName = isBusy
         ? 'sync-outline'
         : !isConnected
             ? 'mic-outline'
@@ -128,7 +153,7 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
                 ? 'mic-off'
                 : 'mic';
 
-    const iconColor = isRecovering
+    const iconColor = isBusy
         ? COLORS.electricPurple
         : !isConnected
             ? COLORS.textDarkMuted
@@ -136,7 +161,7 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
                 ? '#ff4444'
                 : COLORS.neonCyan;
 
-    const glassVariant = isRecovering
+    const glassVariant = isBusy
         ? 'tinted'
         : !isConnected
             ? 'default'
@@ -144,22 +169,26 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
                 ? 'danger'
                 : 'primary';
 
+    const iconSize = compact ? 18 : 20;
+
     if (isGlass) {
         return (
             <Animated.View style={!reduceMotion && { transform: [{ scale: pulseAnim }] }}>
                 <TouchableOpacity
                     onPress={handlePress}
                     onLongPress={handleLongPress}
-                    disabled={isRecovering}
+                    disabled={isBusy}
                     activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel={!isConnected ? 'Join voice chat' : isMuted ? 'Unmute microphone' : 'Mute microphone'}
                 >
                     <GlassView
                         material="navigation"
                         variant={glassVariant}
-                        radius={21}
+                        radius={compact ? 18 : 21}
                         style={styles.glassButton}
                     >
-                        <Ionicons name={iconName} size={20} color={iconColor} />
+                        <Ionicons name={iconName} size={iconSize} color={iconColor} />
                     </GlassView>
                 </TouchableOpacity>
             </Animated.View>
@@ -167,32 +196,37 @@ const VoiceChatPanel = ({ roomId, playerName, visible = true }) => {
     }
 
     return (
-        <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+        <Animated.View style={!reduceMotion && { transform: [{ scale: pulseAnim }] }}>
             <TouchableOpacity
-                style={[styles.button, isRecovering && { borderColor: COLORS.electricPurple }]}
+                style={[styles.button, isBusy && { borderColor: COLORS.electricPurple }]}
                 onPress={handlePress}
                 onLongPress={handleLongPress}
-                disabled={isRecovering}
+                disabled={isBusy}
                 activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={!isConnected ? 'Join voice chat' : isMuted ? 'Unmute microphone' : 'Mute microphone'}
             >
-                <Ionicons name={iconName} size={20} color={iconColor} />
+                <Ionicons name={iconName} size={iconSize} color={iconColor} />
             </TouchableOpacity>
         </Animated.View>
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
+const getStyles = (COLORS, compact = false) => StyleSheet.create({
     button: {
-        padding: 8,
+        width: compact ? 36 : 38,
+        height: compact ? 36 : 38,
+        alignItems: 'center',
+        justifyContent: 'center',
         backgroundColor: COLORS.overlayDark,
-        borderRadius: 20,
+        borderRadius: compact ? 18 : 19,
         borderWidth: 1,
         borderColor: COLORS.electricPurple,
     },
     glassButton: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
+        width: compact ? 36 : 42,
+        height: compact ? 36 : 42,
+        borderRadius: compact ? 18 : 21,
         alignItems: 'center',
         justifyContent: 'center',
     },

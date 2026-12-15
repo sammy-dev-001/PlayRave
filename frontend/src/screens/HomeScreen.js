@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
     View, StyleSheet, TextInput, ScrollView,
-    Platform, StatusBar, Modal, TouchableOpacity
+    Platform, StatusBar, Modal, TouchableOpacity, useWindowDimensions
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -79,6 +79,8 @@ function checkRoomExists(roomId) {
 
 const HomeScreen = ({ navigation }) => {
     const { COLORS, theme } = useThemeVisuals();
+    const { width: windowWidth } = useWindowDimensions();
+    const isDesktopWeb = Platform.OS === 'web' && windowWidth >= 768;
     const isGlass = Boolean(theme?.isGlass);
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
@@ -358,20 +360,37 @@ const HomeScreen = ({ navigation }) => {
                 onCancel={loadingStage !== 'creating' ? handleCancelCreate : null}
             />
 
+            {isDesktopWeb && (
+                <View style={styles.desktopStickyHeader}>
+                    <TopHeader
+                        onSettingsPress={() => navigation.navigate('Settings')}
+                        onProfilePress={() =>
+                            navigation.navigate(user ? 'Profile' : 'Auth')
+                        }
+                        isAuthenticated={isAuthenticated}
+                    />
+                </View>
+            )}
+
             <ScrollView
                 style={styles.scrollView}
-                contentContainerStyle={styles.scrollContent}
+                contentContainerStyle={[
+                    styles.scrollContent,
+                    isDesktopWeb && styles.desktopScrollContent,
+                ]}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
             >
-                {/* Top Header */}
-                <TopHeader
-                    onSettingsPress={() => navigation.navigate('Settings')}
-                    onProfilePress={() =>
-                        navigation.navigate(user ? 'Profile' : 'Auth')
-                    }
-                    isAuthenticated={isAuthenticated}
-                />
+                {/* Top Header (scrolls with content on mobile; sticky above ScrollView on desktop web) */}
+                {!isDesktopWeb && (
+                    <TopHeader
+                        onSettingsPress={() => navigation.navigate('Settings')}
+                        onProfilePress={() =>
+                            navigation.navigate(user ? 'Profile' : 'Auth')
+                        }
+                        isAuthenticated={isAuthenticated}
+                    />
+                )}
 
                 {/* Profile Section */}
                 <ProfileSection
@@ -607,10 +626,32 @@ const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
     scrollView: {
         flex: 1,
     },
+    desktopStickyHeader: {
+        width: '100%',
+        zIndex: 20,
+        paddingTop: 4,
+        paddingBottom: 4,
+        backgroundColor: isLight
+            ? 'rgba(248, 250, 252, 0.86)'
+            : isGlass
+                ? 'rgba(6, 10, 22, 0.56)'
+                : 'rgba(10, 10, 22, 0.82)',
+        borderBottomWidth: 1,
+        borderBottomColor: isLight
+            ? 'rgba(15, 23, 42, 0.08)'
+            : 'rgba(255, 255, 255, 0.08)',
+        ...(Platform.OS === 'web' && {
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+        }),
+    },
     scrollContent: {
         flexGrow: 1,
         paddingTop: Platform.OS === 'ios' ? 50 : 10,
         paddingBottom: 40,
+    },
+    desktopScrollContent: {
+        paddingTop: 14,
     },
     nameInputWrapper: {
         paddingHorizontal: 40,

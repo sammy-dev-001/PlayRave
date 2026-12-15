@@ -95,12 +95,12 @@ const VoiceToggle = ({ roomId, style }) => {
     const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
 
-    const [isMuted, setIsMuted]           = useState(false);
-    const [isAvailable, setIsAvailable]   = useState(false);
-    const [isJoining, setIsJoining]       = useState(true);
-    const [permDenied, setPermDenied]     = useState(false);
-    const [showGuide, setShowGuide]       = useState(false);
-    const [isRetrying, setIsRetrying]     = useState(false);
+    const [isMuted, setIsMuted] = useState(false);
+    const [isAvailable, setIsAvailable] = useState(false);
+    const [isJoining, setIsJoining] = useState(true);
+    const [permDenied, setPermDenied] = useState(false);
+    const [showGuide, setShowGuide] = useState(false);
+    const [isRetrying, setIsRetrying] = useState(false);
 
     // ── Connect to voice channel ────────────────────────────────────────────
     const connectVoice = useCallback(async () => {
@@ -122,7 +122,7 @@ const VoiceToggle = ({ roomId, style }) => {
                 return;
             }
 
-            const joined = await VoiceService.joinChannel(`playrave_${roomId}`);
+            const joined = await VoiceService.joinChannel(`playrave-${roomId}`);
             if (joined) {
                 setIsAvailable(true);
                 setIsMuted(VoiceService.isMuted);
@@ -168,8 +168,8 @@ const VoiceToggle = ({ roomId, style }) => {
 
         if (!isAvailable) return;
 
-        const newMutedState = VoiceService.toggleMute();
-        setIsMuted(newMutedState);
+        const newMutedState = await Promise.resolve(VoiceService.toggleMute());
+        setIsMuted(Boolean(newMutedState));
     };
 
     // ── "I fixed it" — re-attempt join after user visited settings ──────────

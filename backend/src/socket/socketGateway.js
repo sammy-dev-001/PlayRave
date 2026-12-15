@@ -16,9 +16,17 @@ const roomManager    = require('../managers/roomManager');
 const gameRouter     = require('../managers/GameRouter');
 const authManager    = require('../managers/authManager');
 const rateLimiter    = require('../managers/RateLimiter');
+const partyTools     = require('../managers/PartyToolsManager');
 
 module.exports = function configureSocketGateway(io) {
-    const activePolls = new Map(); // roomId -> { question, options, isLocked, userVotes: Map() }
+    // Housekeeping: drop abandoned polls / wheels so they never accumulate in memory
+    const partyToolsSweep = setInterval(() => {
+        const { removedPolls, removedWheels } = partyTools.sweep();
+        if (removedPolls || removedWheels) {
+            console.log(`[Gateway] Swept idle party tools — polls: ${removedPolls}, wheels: ${removedWheels}`);
+        }
+    }, 15 * 60 * 1000);
+    if (partyToolsSweep.unref) partyToolsSweep.unref();
 
     // ══════════════════════════════════════════════════════════════════════
     // AUTH MIDDLEWARE — runs before 'connection' is emitted
@@ -138,15 +146,6 @@ module.exports = function configureSocketGateway(io) {
             const snapshot = await roomManager.getRoomSnapshot(roomId);
             socket.emit('room-joined', snapshot);
             io.to(roomId).emit('room-updated', snapshot);
-
-            if (activePolls.has(roomId)) {
-                const poll = activePolls.get(roomId);
-                socket.emit('poll:update', {
-                    question: poll.question,
-                    options: poll.options,
-                    isLocked: poll.isLocked,
-                });
-            }
 
             const room = await roomManager.getRoom(roomId);
             if (room && (room.gameState === 'PLAYING' || room.gameState === 'GAMEOVER')) {
@@ -425,115 +424,136 @@ module.exports = function configureSocketGateway(io) {
             io.to(roomId).emit('reaction-received', { emoji, senderId: socket.id, playerName });
         });
 
-        // ── Live Audience Poll Events ────────────────────────────────────
-        socket.on('poll:join', ({ roomId, playerName }) => {
-            if (!roomId) return;
-            const cleanRoomId = String(roomId).trim().toUpperCase();
-            socket.join(cleanRoomId);
-            console.log(`[Gateway] Socket ${socket.id} (${playerName || 'voter'}) joined poll ${cleanRoomId}`);
+        // ── Live Poll & Spin Wheel (server-authoritative — see PartyToolsManager) ──
+        // Host-only edits, server-derived vote counts, server-picked wheel winner.
+        // Polls/wheels use their own `poll:CODE` / `wheel:CODE` channels so they can
+        // never collide with game-room codes.
+        const PARTY_ERROR_MESSAGES = {
+            POLL_NOT_FOUND: 'Poll not found. Check the code and try again.',
+            WHEEL_NOT_FOUND: 'Wheel not found. Check the code and try again.',
+            NOT_HOST: 'Only the host can do that.',
+            POLL_LOCKED: 'Voting is locked by the host.',
+            INVALID_OPTION: 'That option no longer exists.',
+            INVALID_OPTIONS: 'A poll needs between 2 and 6 options.',
+            INVALID_QUESTION: 'Please enter a question.',
+            INVALID_NAMES: 'Those names are not valid.',
+            NOT_ENOUGH_NAMES: 'Add at least 2 names to spin.',
+            ALREADY_SPINNING: 'The wheel is already spinning.',
+            NOT_AUTHENTICATED: 'You need to be connected to do that.',
+        };
 
-            const poll = activePolls.get(cleanRoomId);
-            if (poll) {
-                socket.emit('poll:update', {
-                    roomId: cleanRoomId,
-                    question: poll.question,
-                    options: poll.options,
-                    isLocked: poll.isLocked,
-                });
-            } else {
-                const defaultPoll = {
-                    question: 'Who takes the penalty shot? 🍻',
-                    options: [
-                        { id: '1', text: 'Sammy', count: 0, color: '#00F0FF' },
-                        { id: '2', text: 'Alex', count: 0, color: '#FF0055' },
-                        { id: '3', text: 'David', count: 0, color: '#FFE600' },
-                        { id: '4', text: 'Host', count: 0, color: '#00FF66' },
-                    ],
-                    isLocked: false,
-                    userVotes: new Map()
-                };
-                activePolls.set(cleanRoomId, defaultPoll);
-                socket.emit('poll:update', {
-                    roomId: cleanRoomId,
-                    question: defaultPoll.question,
-                    options: defaultPoll.options,
-                    isLocked: defaultPoll.isLocked,
-                });
-            }
+        const emitPartyError = (event, roomId, code) => {
+            socket.emit(event, {
+                roomId: roomId || null,
+                code,
+                message: PARTY_ERROR_MESSAGES[code] || 'Something went wrong.',
+            });
+        };
+
+        const broadcastPoll = (poll, extra = {}) => {
+            io.to(partyTools.pollChannel(poll.code)).emit('poll:update', {
+                ...partyTools.publicPoll(poll),
+                ...extra,
+            });
+        };
+
+        const broadcastWheelState = (wheel) => {
+            io.to(partyTools.wheelChannel(wheel.code)).emit('wheel:state', partyTools.publicWheel(wheel));
+        };
+
+        socket.on('poll:create', (payload) => {
+            if (!checkRateLimit(socket, 'poll:create')) return;
+            if (!socket.userId) return emitPartyError('poll:error', null, 'NOT_AUTHENTICATED');
+            const { code, poll } = partyTools.createPoll(socket.userId, payload || {});
+            socket.join(partyTools.pollChannel(code));
+            socket.emit('poll:created', partyTools.publicPoll(poll));
         });
 
-        socket.on('poll:update', ({ roomId, question, options, isLocked }) => {
-            if (!roomId) return;
-            const cleanRoomId = String(roomId).trim().toUpperCase();
-            socket.join(cleanRoomId);
-            const existing = activePolls.get(cleanRoomId) || { userVotes: new Map() };
-            const updated = {
-                question: question || existing.question,
-                options: options || existing.options,
-                isLocked: isLocked !== undefined ? isLocked : existing.isLocked,
-                userVotes: existing.userVotes || new Map()
-            };
-            activePolls.set(cleanRoomId, updated);
-            io.to(cleanRoomId).emit('poll:update', {
-                roomId: cleanRoomId,
-                question: updated.question,
-                options: updated.options,
-                isLocked: updated.isLocked,
+        socket.on('poll:join', (payload) => {
+            if (!checkRateLimit(socket, 'poll:join')) return;
+            const roomId = payload?.roomId;
+            const poll = partyTools.getPoll(roomId);
+            if (!poll) return emitPartyError('poll:error', roomId, 'POLL_NOT_FOUND');
+            socket.join(partyTools.pollChannel(poll.code));
+            socket.emit('poll:joined', { roomId: poll.code, isHost: poll.hostUserId === socket.userId });
+            socket.emit('poll:update', partyTools.publicPoll(poll));
+            socket.emit('poll:your-vote', {
+                roomId: poll.code,
+                optionId: partyTools.yourVote(poll, socket.userId),
             });
         });
 
-        socket.on('poll:vote', ({ roomId, optionId, voterName }) => {
-            if (!roomId || !optionId) return;
-            const cleanRoomId = String(roomId).trim().toUpperCase();
-            socket.join(cleanRoomId);
-            const userId = socket.userId || socket.id;
-            let poll = activePolls.get(cleanRoomId);
-            if (!poll) {
-                poll = { userVotes: new Map(), options: [] };
-                activePolls.set(cleanRoomId, poll);
-            }
-            if (poll.isLocked) return;
-
-            if (!poll.userVotes) poll.userVotes = new Map();
-            const prevOptionId = poll.userVotes.get(userId);
-
-            poll.options = (poll.options || []).map(opt => {
-                let count = opt.count || 0;
-                if (prevOptionId === opt.id) count = Math.max(0, count - 1);
-                if (opt.id === optionId) count += 1;
-                return { ...opt, count };
+        socket.on('poll:update', (payload) => {
+            if (!checkRateLimit(socket, 'poll:update')) return;
+            const roomId = payload?.roomId;
+            const result = partyTools.updatePoll(roomId, socket.userId, {
+                question: payload?.question,
+                options: payload?.options,
+                isLocked: payload?.isLocked,
+                resetVotes: payload?.resetVotes,
             });
-            poll.userVotes.set(userId, optionId);
-
-            io.to(cleanRoomId).emit('poll:update', {
-                roomId: cleanRoomId,
-                question: poll.question,
-                options: poll.options,
-                isLocked: poll.isLocked,
-                lastVote: { optionId, voterName, userId }
-            });
+            if (result.error) return emitPartyError('poll:error', roomId, result.error);
+            broadcastPoll(result.poll, result.votesCleared ? { votesReset: true } : {});
         });
 
-        socket.on('poll:reset', ({ roomId }) => {
-            if (!roomId) return;
-            const cleanRoomId = String(roomId).trim().toUpperCase();
-            const poll = activePolls.get(cleanRoomId);
-            if (!poll) return;
-            poll.options = (poll.options || []).map(opt => ({ ...opt, count: 0 }));
-            if (poll.userVotes) poll.userVotes.clear();
-            io.to(cleanRoomId).emit('poll:update', {
-                roomId: cleanRoomId,
-                question: poll.question,
-                options: poll.options,
-                isLocked: false
+        socket.on('poll:vote', (payload) => {
+            if (!checkRateLimit(socket, 'poll:vote')) return;
+            const roomId = payload?.roomId;
+            const result = partyTools.vote(roomId, socket.userId, payload?.optionId);
+            if (result.error) return emitPartyError('poll:error', roomId, result.error);
+            socket.join(partyTools.pollChannel(result.poll.code));
+            broadcastPoll(result.poll, {
+                lastVote: {
+                    optionId: payload.optionId,
+                    voterName: partyTools.sanitizeVoterName(payload?.voterName),
+                },
             });
+            socket.emit('poll:your-vote', { roomId: result.poll.code, optionId: payload.optionId });
         });
 
-        // ── Spin & Win Wheel Broadcast ───────────────────────────────────
-        socket.on('wheel:spin', ({ roomId, winningIndex, targetRotation, winnerName }) => {
-            if (!roomId) return;
-            const cleanRoomId = String(roomId).trim().toUpperCase();
-            io.to(cleanRoomId).emit('wheel:spun', { winningIndex, targetRotation, winnerName });
+        socket.on('poll:reset', (payload) => {
+            if (!checkRateLimit(socket, 'poll:reset')) return;
+            const roomId = payload?.roomId;
+            const result = partyTools.resetPoll(roomId, socket.userId);
+            if (result.error) return emitPartyError('poll:error', roomId, result.error);
+            broadcastPoll(result.poll, { votesReset: true });
+        });
+
+        socket.on('wheel:create', (payload) => {
+            if (!checkRateLimit(socket, 'wheel:create')) return;
+            if (!socket.userId) return emitPartyError('wheel:error', null, 'NOT_AUTHENTICATED');
+            const { code, wheel } = partyTools.createWheel(socket.userId, payload || {});
+            socket.join(partyTools.wheelChannel(code));
+            socket.emit('wheel:created', partyTools.publicWheel(wheel));
+        });
+
+        socket.on('wheel:join', (payload) => {
+            if (!checkRateLimit(socket, 'wheel:join')) return;
+            const roomId = payload?.roomId;
+            const wheel = partyTools.getWheel(roomId);
+            if (!wheel) return emitPartyError('wheel:error', roomId, 'WHEEL_NOT_FOUND');
+            socket.join(partyTools.wheelChannel(wheel.code));
+            socket.emit('wheel:joined', { roomId: wheel.code, isHost: wheel.hostUserId === socket.userId });
+            socket.emit('wheel:state', partyTools.publicWheel(wheel));
+        });
+
+        socket.on('wheel:update', (payload) => {
+            if (!checkRateLimit(socket, 'wheel:update')) return;
+            const roomId = payload?.roomId;
+            const result = partyTools.updateWheel(roomId, socket.userId, payload?.names);
+            if (result.error) return emitPartyError('wheel:error', roomId, result.error);
+            broadcastWheelState(result.wheel);
+        });
+
+        socket.on('wheel:spin', (payload) => {
+            if (!checkRateLimit(socket, 'wheel:spin')) return;
+            const roomId = payload?.roomId;
+            const result = partyTools.spinWheel(roomId, socket.userId);
+            if (result.error) return emitPartyError('wheel:error', roomId, result.error);
+            io.to(partyTools.wheelChannel(result.wheel.code)).emit('wheel:spun', result.spin);
+            // Once the animation has finished, publish the final state (with the winner)
+            const revealTimer = setTimeout(() => broadcastWheelState(result.wheel), result.revealInMs);
+            if (revealTimer.unref) revealTimer.unref();
         });
 
         // ── Primary Game Action Handler (with acknowledgement) ───────────
@@ -577,7 +597,9 @@ module.exports = function configureSocketGateway(io) {
                 'request-room-sync', 'leave-room', 'game-selected', 'set-game-type',
                 'set-custom-questions', 'get-room', 'player-ready', 'kick-player',
                 'send-reaction', 'chat-message', 'play-sound', 'update-player-profile',
-                'start-game', 'game-action', 'poll:update', 'poll:vote', 'poll:reset', 'poll:join', 'wheel:spin'
+                'start-game', 'game-action',
+                'poll:create', 'poll:join', 'poll:update', 'poll:vote', 'poll:reset',
+                'wheel:create', 'wheel:join', 'wheel:update', 'wheel:spin'
             ];
             if (ignoredEvents.includes(eventName)) return;
 

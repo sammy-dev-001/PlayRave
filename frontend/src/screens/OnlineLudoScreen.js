@@ -5,11 +5,12 @@ import {
     TouchableOpacity,
     Animated,
     Modal,
-    SafeAreaView,
+    StatusBar,
     Text,
     Platform,
     useWindowDimensions
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../components/NeonText';
@@ -88,14 +89,15 @@ const TOKEN_OFFSETS = [
 
 const OnlineLudoScreen = ({ route, navigation }) => {
     const { COLORS } = useTheme();
+    const insets = useSafeAreaInsets();
     const { width: SW, height: SH } = useWindowDimensions();
 
-    // Responsive board size calculation: fits any mobile viewport cleanly
+    // Responsive board size calculation: accounts for Android/iOS safe-area insets
     const BOARD_PX = useMemo(() => {
-        const maxW = SW - 16;
-        const maxH = SH - 240;
-        return Math.floor(Math.min(maxW, maxH, 460));
-    }, [SW, SH]);
+        const maxW = SW - 16 - insets.left - insets.right;
+        const maxH = SH - insets.top - insets.bottom - 250;
+        return Math.max(240, Math.floor(Math.min(maxW, maxH, 460)));
+    }, [SW, SH, insets.top, insets.bottom, insets.left, insets.right]);
 
     const CELL = useMemo(() => Math.floor(BOARD_PX / GRID), [BOARD_PX]);
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
@@ -467,7 +469,18 @@ const OnlineLudoScreen = ({ route, navigation }) => {
     );
 
     return (
-        <SafeAreaView style={styles.container}>
+        <View
+            style={[
+                styles.container,
+                {
+                    paddingTop: insets.top,
+                    paddingBottom: insets.bottom,
+                    paddingLeft: insets.left,
+                    paddingRight: insets.right,
+                },
+            ]}
+        >
+            <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
             <LinearGradient
                 colors={['#070714', '#0D0B21', '#070714']}
                 start={{ x: 0, y: 0 }}
@@ -630,7 +643,7 @@ const OnlineLudoScreen = ({ route, navigation }) => {
                 </View>
             </Modal>
             </>)}
-        </SafeAreaView>
+        </View>
     );
 };
 

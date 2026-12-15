@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { View, StyleSheet, PanResponder, Animated } from 'react-native';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { View, StyleSheet, PanResponder, Animated, Platform } from 'react-native';
 import NeonText from './NeonText';
 import { useTheme } from '../context/ThemeContext';
 
@@ -15,21 +15,56 @@ const DraggableRack = ({
 }) => {
     const { COLORS } = useTheme();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+
+    // Fingerprint of hand contents so we re-sync whenever new tiles are drawn (even if hand.length stays 7)
+    const handKey = useMemo(
+        () => (hand || []).map((t, i) => `${i}:${t?.letter ?? ''}:${t?.value ?? ''}`).join('|'),
+        [hand]
+    );
+
     // Local visual order — values are indices into the `hand` array
-    const [order, setOrder] = useState([]);
+    const [order, setOrder] = useState(() => (hand || []).map((_, i) => i));
+    const [draggingIndex, setDraggingIndex] = useState(null);
+
+    // Each slot gets its own Animated.ValueXY, applied ONLY while that slot is actively dragging
+    const pans = useRef(Array.from({ length: 15 }, () => new Animated.ValueXY())).current;
+
+    const resetAllPans = useCallback(() => {
+        for (let i = 0; i < pans.length; i++) {
+            pans[i].stopAnimation();
+            pans[i].setOffset({ x: 0, y: 0 });
+            pans[i].setValue({ x: 0, y: 0 });
+        }
+    }, [pans]);
 
     useEffect(() => {
-        setOrder(hand.map((_, i) => i));
-    }, [hand.length]);
+        setOrder((hand || []).map((_, i) => i));
+        setDraggingIndex(null);
+        resetAllPans();
+    }, [handKey, hand, resetAllPans]);
 
-    const [draggingIndex, setDraggingIndex] = useState(null);
-    // Each tile gets its own Animated.ValueXY so they move independently
-    const pans = useRef(Array.from({ length: 15 }, () => new Animated.ValueXY())).current;
+    // Defensive web recovery: if pointer is released outside the browser window or window blurs
+    // mid-drag, PanResponder on RNW may not fire Release/Terminate — snap back immediately.
+    useEffect(() => {
+        if (Platform.OS !== 'web' || draggingIndex === null || typeof window === 'undefined') {
+            return undefined;
+        }
+        const cancelStuckDrag = () => {
+            setDraggingIndex(null);
+            resetAllPans();
+        };
+        window.addEventListener('blur', cancelStuckDrag);
+        window.addEventListener('pointercancel', cancelStuckDrag);
+        return () => {
+            window.removeEventListener('blur', cancelStuckDrag);
+            window.removeEventListener('pointercancel', cancelStuckDrag);
+        };
+    }, [draggingIndex, resetAllPans]);
 
     const gap = 5;
     const tileSlotWidth = rackTileSize + gap;
 
-    // --- Refs for mutable state accessed inside PanResponder closures ---
+    // Refs for mutable state accessed inside PanResponder closures
     const orderRef = useRef(order);
     orderRef.current = order;
 
@@ -42,7 +77,9 @@ const DraggableRack = ({
     const tileSlotWidthRef = useRef(tileSlotWidth);
     tileSlotWidthRef.current = tileSlotWidth;
 
-    // Create one PanResponder per slot (up to 15). Closures read from refs.
+    const resetAllPansRef = useRef(resetAllPans);
+    resetAllPansRef.current = resetAllPans;
+
     const tilePanResponders = useRef(
         Array.from({ length: 15 }, (_, visualIndex) =>
             PanResponder.create({
@@ -54,9 +91,9 @@ const DraggableRack = ({
                     Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6,
 
                 onPanResponderGrant: () => {
-                    setDraggingIndex(visualIndex);
                     pans[visualIndex].setOffset({ x: 0, y: 0 });
                     pans[visualIndex].setValue({ x: 0, y: 0 });
+                    setDraggingIndex(visualIndex);
                 },
 
                 onPanResponderMove: Animated.event(
@@ -68,18 +105,18 @@ const DraggableRack = ({
                     const isTap = Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6;
                     const originalIndex = orderRef.current[visualIndex];
 
+                    setDraggingIndex(null);
+                    resetAllPansRef.current();
+
                     if (isTap) {
-                        // Simple tap — select/deselect
                         if (originalIndex !== undefined && onTilePressRef.current) {
                             onTilePressRef.current(originalIndex);
                         }
                     } else if (g.dy < -40) {
-                        // Dragged upwards — drop onto board
                         if (originalIndex !== undefined && onTileDropRef.current) {
                             onTileDropRef.current(originalIndex, g.moveX, g.moveY);
                         }
                     } else {
-                        // Dragged horizontally — rearrange rack
                         const slotWidth = tileSlotWidthRef.current;
                         const offsetSlots = Math.round(g.dx / slotWidth);
                         let newVI = visualIndex + offsetSlots;
@@ -94,24 +131,23 @@ const DraggableRack = ({
                             });
                         }
                     }
-
-                    setDraggingIndex(null);
-                    pans[visualIndex].flattenOffset();
-                    pans[visualIndex].setValue({ x: 0, y: 0 });
                 },
 
                 onPanResponderTerminate: () => {
                     setDraggingIndex(null);
-                    pans[visualIndex].flattenOffset();
-                    pans[visualIndex].setValue({ x: 0, y: 0 });
+                    resetAllPansRef.current();
                 },
             })
         )
     ).current;
 
+    const safeOrder = order.length === (hand || []).length
+        ? order
+        : (hand || []).map((_, i) => i);
+
     return (
-        <View style={[styles.rack, { height: rackTileSize + 12 }]}>
-            {order.map((originalIndex, visualIndex) => {
+        <View style={[styles.rack, { height: rackTileSize + 10 }]}>
+            {safeOrder.map((originalIndex, visualIndex) => {
                 const tile = hand[originalIndex];
                 if (!tile) return null;
 
@@ -123,7 +159,7 @@ const DraggableRack = ({
                 if (isUsed) {
                     return (
                         <View
-                            key={`used-${originalIndex}`}
+                            key={`slot-${visualIndex}-used-${originalIndex}`}
                             style={[
                                 styles.rackTile,
                                 styles.usedTile,
@@ -133,9 +169,19 @@ const DraggableRack = ({
                     );
                 }
 
+                const tileTransform = isDragging
+                    ? [
+                        { translateX: pans[visualIndex].x },
+                        { translateY: pans[visualIndex].y },
+                        { scale: 0.92 },
+                    ]
+                    : isSelected && !exchangeMode
+                        ? [{ translateY: -5 }]
+                        : undefined;
+
                 return (
                     <Animated.View
-                        key={`tile-${originalIndex}`}
+                        key={`slot-${visualIndex}-tile-${originalIndex}`}
                         style={[
                             styles.rackTile,
                             { width: rackTileSize, height: rackTileSize },
@@ -143,11 +189,7 @@ const DraggableRack = ({
                             isSelectedForExchange && styles.exchangeSelectedTile,
                             isDragging && styles.draggingTile,
                             {
-                                transform: [
-                                    { translateX: pans[visualIndex].x },
-                                    { translateY: pans[visualIndex].y },
-                                    ...(isDragging ? [{ scale: 0.75 }] : []),
-                                ],
+                                ...(tileTransform ? { transform: tileTransform } : {}),
                                 zIndex: isDragging ? 100 : 1,
                             },
                         ]}
@@ -171,17 +213,19 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         gap: 5,
         justifyContent: 'center',
+        alignItems: 'center',
         overflow: 'visible',
     },
     rackTile: {
         backgroundColor: '#e1c699',
-        borderRadius: 4,
+        borderRadius: 5,
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 2,
         borderColor: '#c6a87c',
-        cursor: 'grab',
-        userSelect: 'none',
+        ...(Platform.OS === 'web'
+            ? { cursor: 'grab', userSelect: 'none', touchAction: 'none' }
+            : {}),
     },
     draggingTile: {
         shadowColor: '#000',
@@ -189,12 +233,11 @@ const getStyles = (COLORS) => StyleSheet.create({
         shadowOpacity: 0.6,
         shadowRadius: 8,
         elevation: 12,
-        opacity: 0.9,
+        opacity: 0.92,
     },
     selectedRackTile: {
         borderColor: COLORS.limeGlow,
         borderWidth: 3,
-        transform: [{ translateY: -5 }],
     },
     exchangeSelectedTile: {
         borderColor: COLORS.neonCyan,

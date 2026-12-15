@@ -7,156 +7,217 @@ import {
     TouchableWithoutFeedback,
     Platform,
     Share,
-    Alert
 } from 'react-native';
+import Svg, { Rect, Path } from 'react-native-svg';
+import qrcode from 'qrcode-generator';
+import * as Clipboard from 'expo-clipboard';
+import { Ionicons } from '@expo/vector-icons';
 import NeonText from './NeonText';
-import NeonButton from './NeonButton';
-import { useTheme } from '../context/ThemeContext';
-import { SHADOWS } from '../constants/themes';
+import GlassView from './GlassView';
+import { useThemeVisuals } from '../context/ThemeContext';
+import SoundService from '../services/SoundService';
+import HapticService from '../services/HapticService';
 
-// Simple QR Code generator using a custom pattern
-// For production, consider using react-native-qrcode-svg or similar
-const QRCodeDisplay = ({ value, size = 200 }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
-    // Calculate the join URL
-    const joinUrl = value;
+const DEFAULT_WEB_ORIGIN = 'https://play-rave.vercel.app';
 
-    // For now, display the code prominently with visual box
-    // In production, you'd use a proper QR library
+/**
+ * Pure-JS SVG QR matrix — works identically on iOS, Android and Web with zero
+ * native dependencies (100% OTA compatible).
+ */
+const QRMatrix = ({ value, size = 188 }) => {
+    const pathData = useMemo(() => {
+        if (!value) return null;
+        try {
+            const qr = qrcode(0, 'M');
+            qr.addData(value);
+            qr.make();
+            const count = qr.getModuleCount();
+            const quiet = 4;
+            const total = count + quiet * 2;
+            const parts = [];
+            for (let r = 0; r < count; r++) {
+                for (let c = 0; c < count; c++) {
+                    if (qr.isDark(r, c)) {
+                        parts.push(`M${c + quiet},${r + quiet}h1v1h-1z`);
+                    }
+                }
+            }
+            return { total, d: parts.join('') };
+        } catch (err) {
+            console.warn('[QRCodeModal] Failed to encode QR value:', err);
+            return null;
+        }
+    }, [value]);
+
+    if (!pathData) return null;
+
     return (
-        <View style={[styles.qrContainer, { width: size, height: size }]}>
-            <View style={styles.qrInner}>
-                <NeonText size={16} color={COLORS.neonCyan} style={styles.qrLabel}>
-                    SCAN OR SHARE LINK
-                </NeonText>
-                <View style={styles.codeBox}>
-                    <NeonText size={14} color={COLORS.textMuted} style={styles.urlText}>
-                        {joinUrl}
-                    </NeonText>
-                </View>
-            </View>
+        <View style={[stylesStatic.qrFrame, { width: size + 20, height: size + 20 }]}>
+            <Svg width={size} height={size} viewBox={`0 0 ${pathData.total} ${pathData.total}`}>
+                <Rect x={0} y={0} width={pathData.total} height={pathData.total} fill="#FFFFFF" />
+                <Path d={pathData.d} fill="#0B1020" />
+            </Svg>
         </View>
     );
 };
 
+const MODE_COPY = {
+    poll: {
+        title: 'SHARE LIVE POLL',
+        hint: 'Scan with a camera or enter the code in Live Poll → Join',
+        sharePrefix: 'Vote now in my PlayRave Live Poll!',
+    },
+    wheel: {
+        title: 'SHARE SPIN WHEEL',
+        hint: 'Scan with a camera or enter the code in Spin & Win → Join',
+        sharePrefix: 'Watch the PlayRave Spin & Win wheel live!',
+    },
+    default: {
+        title: 'INVITE FRIENDS',
+        hint: 'Scan with a camera or enter the room code on the Join screen',
+        sharePrefix: 'Join my PlayRave party!',
+    },
+};
+
 const QRCodeModal = ({ visible, onClose, roomId, baseUrl = '', mode = '' }) => {
-    const { COLORS } = useTheme();
-    const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
+    const isLight = theme?.id === 'cyber';
+    const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const [copied, setCopied] = useState(false);
 
-    // Generate the join URL
-    const getJoinUrl = () => {
-        // Use the app's deployed URL or localhost for testing
-        const host = baseUrl || (Platform.OS === 'web'
-            ? window.location.origin
-            : 'https://play-rave.vercel.app');
-        const modeQuery = mode ? `&mode=${mode}` : '';
-        return `${host}?join=${roomId}${modeQuery}`;
-    };
+    const copy = MODE_COPY[mode] || MODE_COPY.default;
 
-    const joinUrl = getJoinUrl();
+    const joinUrl = useMemo(() => {
+        if (!roomId) return '';
+        const origin =
+            baseUrl ||
+            (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
+                ? window.location.origin
+                : DEFAULT_WEB_ORIGIN);
+        const modeQuery = mode ? `&mode=${encodeURIComponent(mode)}` : '';
+        return `${origin}?join=${encodeURIComponent(roomId)}${modeQuery}`;
+    }, [roomId, baseUrl, mode]);
 
     const handleCopyLink = async () => {
+        if (!joinUrl) return;
+        SoundService.playButtonClick();
+        HapticService.selection();
         try {
-            if (Platform.OS === 'web') {
+            if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
                 await navigator.clipboard.writeText(joinUrl);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
             } else {
-                // Use Share on mobile
-                await Share.share({
-                    message: `Join my PlayRave party! 🎮\n\nRoom Code: ${roomId}\n\nOr click: ${joinUrl}`,
-                    title: 'Join PlayRave Party'
-                });
+                await Clipboard.setStringAsync(joinUrl);
             }
-        } catch (error) {
-            console.error('Error sharing:', error);
-            Alert.alert('Error', 'Failed to copy link');
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2200);
+        } catch (err) {
+            console.warn('[QRCodeModal] Clipboard copy failed:', err);
         }
     };
 
     const handleShare = async () => {
+        if (!joinUrl) return;
+        SoundService.playButtonClick();
+        HapticService.buttonTap();
+        const message = `${copy.sharePrefix}\n\nCode: ${roomId}\n${joinUrl}`;
         try {
-            if (Platform.OS === 'web' && navigator.share) {
-                await navigator.share({
-                    title: 'Join PlayRave Party',
-                    text: `Join my PlayRave party! Room Code: ${roomId}`,
-                    url: joinUrl
-                });
+            if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
+                await navigator.share({ title: copy.title, text: `${copy.sharePrefix} Code: ${roomId}`, url: joinUrl });
+            } else if (Platform.OS === 'web') {
+                await handleCopyLink();
             } else {
-                await Share.share({
-                    message: `Join my PlayRave party! 🎮🎉\n\nRoom Code: ${roomId}\n\nJoin here: ${joinUrl}`,
-                    title: 'Join PlayRave Party'
-                });
+                await Share.share({ message, title: copy.title });
             }
-        } catch (error) {
-            console.error('Error sharing:', error);
+        } catch {
+            // User cancelled share sheet — ignore
         }
     };
 
     return (
-        <Modal
-            visible={visible}
-            transparent={true}
-            animationType="fade"
-            onRequestClose={onClose}
-        >
+        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
             <TouchableWithoutFeedback onPress={onClose}>
                 <View style={styles.overlay}>
                     <TouchableWithoutFeedback>
-                        <View style={styles.modalContent}>
+                        <GlassView material="sheet" radius={24} style={styles.modalContent}>
                             <View style={styles.header}>
-                                <NeonText size={24} weight="bold" glow color={COLORS.neonCyan}>
-                                    INVITE FRIENDS
+                                <NeonText size={18} weight="bold" color={COLORS.neonCyan}>
+                                    {copy.title}
                                 </NeonText>
-                                <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-                                    <NeonText size={24} color={COLORS.hotPink}>✕</NeonText>
+                                <TouchableOpacity
+                                    onPress={onClose}
+                                    style={styles.closeButton}
+                                    activeOpacity={0.7}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Close share modal"
+                                >
+                                    <Ionicons name="close" size={20} color={COLORS.textSecondary} />
                                 </TouchableOpacity>
                             </View>
 
-                            <View style={styles.roomCodeSection}>
-                                <NeonText size={14} color={COLORS.textMuted}>ROOM CODE</NeonText>
-                                <NeonText size={48} weight="bold" glow color={COLORS.limeGlow}>
-                                    {roomId}
+                            {/* Scannable QR Code */}
+                            <View style={styles.qrSection}>
+                                {joinUrl ? (
+                                    <QRMatrix value={joinUrl} size={188} />
+                                ) : (
+                                    <View style={styles.qrPlaceholder}>
+                                        <NeonText size={12} color={COLORS.textMuted}>
+                                            Generating code...
+                                        </NeonText>
+                                    </View>
+                                )}
+                            </View>
+
+                            {/* Room Code Pill */}
+                            <View style={styles.codeStrip}>
+                                <NeonText size={10} weight="bold" color={COLORS.textMuted} style={styles.codeLabel}>
+                                    CODE
+                                </NeonText>
+                                <NeonText size={28} weight="bold" color={COLORS.limeGlow || COLORS.neonCyan} style={styles.codeValue}>
+                                    {roomId || '----'}
                                 </NeonText>
                             </View>
 
-                            <View style={styles.divider}>
-                                <View style={styles.dividerLine} />
-                                <NeonText size={12} color={COLORS.textDarkMuted} style={styles.dividerText}>OR</NeonText>
-                                <View style={styles.dividerLine} />
-                            </View>
-
-                            <View style={styles.linkSection}>
-                                <NeonText size={12} color={COLORS.textMuted} style={styles.linkLabel}>
-                                    SHARE LINK
+                            {/* URL preview */}
+                            <View style={styles.linkBox}>
+                                <NeonText size={11} color={COLORS.textSecondary} numberOfLines={1} ellipsizeMode="middle">
+                                    {joinUrl || '—'}
                                 </NeonText>
-                                <View style={styles.linkBox}>
-                                    <NeonText size={12} color={COLORS.neonCyan} numberOfLines={1}>
-                                        {joinUrl}
-                                    </NeonText>
-                                </View>
                             </View>
 
+                            {/* Copy & Share buttons */}
                             <View style={styles.buttonRow}>
-                                <NeonButton
-                                    title={copied ? "✓ COPIED!" : "📋 COPY LINK"}
+                                <TouchableOpacity
+                                    style={[styles.primaryBtn, copied && styles.copiedBtn]}
                                     onPress={handleCopyLink}
-                                    style={styles.actionButton}
-                                />
-                                <NeonButton
-                                    title="📤 SHARE"
+                                    activeOpacity={0.85}
+                                >
+                                    <Ionicons
+                                        name={copied ? 'checkmark-circle' : 'copy-outline'}
+                                        size={16}
+                                        color={COLORS.onAccent}
+                                    />
+                                    <NeonText size={13} weight="bold" color={COLORS.onAccent}>
+                                        {copied ? 'COPIED' : 'COPY LINK'}
+                                    </NeonText>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={styles.secondaryBtn}
                                     onPress={handleShare}
-                                    variant="secondary"
-                                    style={styles.actionButton}
-                                />
+                                    activeOpacity={0.85}
+                                >
+                                    <Ionicons name="share-outline" size={16} color={COLORS.white} />
+                                    <NeonText size={13} weight="bold" color={COLORS.white}>
+                                        SHARE
+                                    </NeonText>
+                                </TouchableOpacity>
                             </View>
 
-                            <NeonText size={12} color={COLORS.textDarkMuted} style={styles.hint}>
-                                Friends can enter the room code on the join screen
+                            <NeonText size={11} color={COLORS.textMuted} style={styles.hint}>
+                                {copy.hint}
                             </NeonText>
-                        </View>
+                        </GlassView>
                     </TouchableWithoutFeedback>
                 </View>
             </TouchableWithoutFeedback>
@@ -164,100 +225,120 @@ const QRCodeModal = ({ visible, onClose, roomId, baseUrl = '', mode = '' }) => {
     );
 };
 
-const getStyles = (COLORS) => StyleSheet.create({
-    overlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.85)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 20,
-    },
-    modalContent: {
-        backgroundColor: '#1a1a2e',
-        borderRadius: 20,
-        padding: 25,
-        width: '100%',
-        maxWidth: 380,
-        borderWidth: 2,
-        borderColor: COLORS.electricPurple,
-        ...SHADOWS.neonGlow,
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 25,
-    },
-    closeButton: {
-        padding: 5,
-    },
-    roomCodeSection: {
-        alignItems: 'center',
-        marginBottom: 20,
-    },
-    divider: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginVertical: 15,
-    },
-    dividerLine: {
-        flex: 1,
-        height: 1,
-        backgroundColor: COLORS.surfaceLight,
-    },
-    dividerText: {
-        marginHorizontal: 15,
-    },
-    linkSection: {
-        marginBottom: 20,
-    },
-    linkLabel: {
-        marginBottom: 8,
-        textAlign: 'center',
-    },
-    linkBox: {
-        backgroundColor: 'rgba(0, 248, 255, 0.1)',
-        borderRadius: 8,
-        padding: 12,
-        borderWidth: 1,
-        borderColor: 'rgba(0, 248, 255, 0.3)',
-    },
-    buttonRow: {
-        flexDirection: 'row',
-        gap: 10,
-        marginBottom: 15,
-    },
-    actionButton: {
-        flex: 1,
-        marginVertical: 0,
-    },
-    hint: {
-        textAlign: 'center',
-        fontStyle: 'italic',
-    },
-    qrContainer: {
-        backgroundColor: COLORS.white,
-        borderRadius: 12,
-        padding: 15,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    qrInner: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    qrLabel: {
-        marginBottom: 10,
-    },
-    codeBox: {
-        backgroundColor: 'rgba(0,0,0,0.05)',
+const stylesStatic = StyleSheet.create({
+    qrFrame: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: 16,
         padding: 10,
-        borderRadius: 6,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    urlText: {
-        fontSize: 10,
-    }
 });
+
+const getStyles = (COLORS, isGlass, isLight) =>
+    StyleSheet.create({
+        overlay: {
+            flex: 1,
+            backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.62)' : 'rgba(0, 0, 0, 0.82)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 20,
+        },
+        modalContent: {
+            backgroundColor: isLight ? '#FFFFFF' : '#111827',
+            borderRadius: 24,
+            padding: 22,
+            width: '100%',
+            maxWidth: 360,
+            borderWidth: 1,
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(255, 255, 255, 0.16)',
+            alignItems: 'center',
+        },
+        header: {
+            width: '100%',
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 16,
+        },
+        closeButton: {
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.08)',
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        qrSection: {
+            marginBottom: 14,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        qrPlaceholder: {
+            width: 188,
+            height: 188,
+            borderRadius: 16,
+            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.05)',
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        codeStrip: {
+            flexDirection: 'row',
+            alignItems: 'baseline',
+            gap: 10,
+            marginBottom: 10,
+        },
+        codeLabel: {
+            letterSpacing: 2,
+        },
+        codeValue: {
+            letterSpacing: 6,
+        },
+        linkBox: {
+            width: '100%',
+            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.06)',
+            borderRadius: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 9,
+            borderWidth: 1,
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(255, 255, 255, 0.1)',
+            marginBottom: 14,
+        },
+        buttonRow: {
+            width: '100%',
+            flexDirection: 'row',
+            gap: 10,
+            marginBottom: 12,
+        },
+        primaryBtn: {
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            backgroundColor: COLORS.limeGlow || COLORS.neonCyan,
+            paddingVertical: 12,
+            borderRadius: 12,
+        },
+        copiedBtn: {
+            backgroundColor: COLORS.success || '#34D399',
+        },
+        secondaryBtn: {
+            flex: 1,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.1)',
+            borderWidth: 1,
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.15)' : 'rgba(255, 255, 255, 0.18)',
+            paddingVertical: 12,
+            borderRadius: 12,
+        },
+        hint: {
+            textAlign: 'center',
+            lineHeight: 16,
+        },
+    });
 
 export default QRCodeModal;

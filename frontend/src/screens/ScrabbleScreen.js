@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, ScrollView, Alert, Modal, useWindowDimensions, TouchableWithoutFeedback } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import NeonButton from '../components/NeonButton';
 import ScorePopup from '../components/ScorePopup';
 import DraggableRack from '../components/DraggableRack';
+import MuteButton from '../components/MuteButton';
 import {
     LETTER_TILES,
     createTileBag,
@@ -25,12 +26,11 @@ const HAND_SIZE = 7;
 
 const ScrabbleScreen = ({ route, navigation }) => {
     const { COLORS } = useTheme();
+    const insets = useSafeAreaInsets();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const { players = [], difficulty = 'medium', isSinglePlayer = false } = route.params || {};
     const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-
-    // Debug logging
-    console.log('[ScrabbleScreen] Params:', { players, difficulty, paramsExist: !!route.params });
+    const [boardBounds, setBoardBounds] = useState({ width: 0, height: 0 });
 
     // Early validation - if no players, show error and go back
     useEffect(() => {
@@ -40,28 +40,42 @@ const ScrabbleScreen = ({ route, navigation }) => {
                 { text: 'OK', onPress: () => navigation.goBack() }
             ]);
         }
+    }, [players, navigation]);
+
+    const gamePlayers = useMemo(() => {
+        const list = [...(players || [])];
+        if (isSinglePlayer && list.length === 1) {
+            list.push({
+                id: 'ai-player',
+                uid: 'ai-player',
+                name: 'Rave AI',
+                isAI: true,
+                avatar: 'https://api.dicebear.com/7.x/bottts/png?seed=RaveAI&backgroundColor=b6e3f4'
+            });
+        }
+        return list;
+    }, [players, isSinglePlayer]);
+
+    // Fit the entire 15x15 board inside the measured board viewport at once (no scrolling)
+    const isDesktop = screenWidth >= 820;
+    const SIDEBAR_WIDTH = isDesktop ? 300 : 0;
+    const fallbackW = isDesktop ? screenWidth - SIDEBAR_WIDTH - 24 : screenWidth - 12;
+    const fallbackH = isDesktop ? screenHeight - 190 : screenHeight - insets.top - insets.bottom - 275;
+    const usableW = Math.max(180, (boardBounds.width > 0 ? boardBounds.width : fallbackW) - 10);
+    const usableH = Math.max(180, (boardBounds.height > 0 ? boardBounds.height : fallbackH) - 10);
+    const tileSize = Math.max(14, Math.floor(Math.min(usableW, usableH) / BOARD_SIZE));
+    const rackTileSize = isDesktop
+        ? Math.min(48, Math.max(38, Math.floor((screenWidth - SIDEBAR_WIDTH - 80) / 9)))
+        : Math.min(44, Math.max(32, Math.floor((screenWidth - 52) / 7)));
+
+    const handleBoardLayout = useCallback((e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setBoardBounds((prev) =>
+            Math.abs(prev.width - width) > 1 || Math.abs(prev.height - height) > 1
+                ? { width, height }
+                : prev
+        );
     }, []);
-    const gamePlayers = [...(players || [])];
-    // Inject AI player if it's single player and AI is missing
-    if (isSinglePlayer && gamePlayers.length === 1) {
-        gamePlayers.push({
-            id: 'ai-player',
-            uid: 'ai-player',
-            name: 'Rave AI',
-            isAI: true,
-            avatar: 'https://api.dicebear.com/7.x/bottts/png?seed=RaveAI&backgroundColor=b6e3f4'
-        });
-    }
-    // Calculate tile size dynamically based on screen dimensions
-    const isDesktop = screenWidth > 768;
-    const availableWidth = screenWidth * 0.96;
-    // For mobile, leave space for header and controls (approx 250-300px)
-    const availableHeight = Math.max(screenHeight - (isDesktop ? 300 : 320), 150);
-    const availableSize = Math.min(availableWidth, availableHeight);
-    
-    // Simply take the available size divided by 15, keeping a sensible minimum
-    const tileSize = Math.max(Math.floor(availableSize / BOARD_SIZE), 18);
-    const rackTileSize = Math.min(Math.max(tileSize * 1.3, 40), 55);
 
     const [currentPlayerIndex, setCurrentPlayerIndex] = useState(0);
     // Initialize bag and hands together without triggering state updates during render
@@ -76,7 +90,6 @@ const ScrabbleScreen = ({ route, navigation }) => {
 
     const [tileBag, setTileBag] = useState(initialGameState.bag);
     const [dictionaryLoaded, setDictionaryLoaded] = useState(isDictionaryLoaded);
-    const scrollViewRef = useRef(null);
     const boardGridRef = useRef(null); // FIX: Track board grid for absolute measurement
 
     // Game State
@@ -1016,54 +1029,53 @@ const ScrabbleScreen = ({ route, navigation }) => {
     }
 
     return (
-        <NeonContainer showMuteButton={!isSinglePlayer}>
+        <NeonContainer showMuteButton={false} style={styles.neonContainerOverride}>
             <View style={[styles.mainLayout, isDesktop && styles.desktopLayout]}>
                 
                 {isDesktop ? (
                     <View style={styles.desktopLayout}>
                         {/* ─ DESKTOP TOP HEADER ─ */}
                         <View style={styles.desktopTopHeader}>
-                            <NeonText size={28} weight="bold" glow>SCRABBLE</NeonText>
-                            <View style={styles.desktopHeaderCenter}>
-                                <NeonText size={18} color={COLORS.limeGlow} weight="bold">
-                                    {`⏳ ${currentPlayer.name}'s Turn`}
-                                </NeonText>
+                            <View style={styles.titleWrap}>
+                                <NeonText size={22} weight="bold" glow>SCRABBLE</NeonText>
+                                <View style={styles.tilesBadgeCompact}>
+                                    <NeonText size={10} color={COLORS.textMuted}>BAG</NeonText>
+                                    <NeonText size={12} weight="bold" color={COLORS.neonCyan} style={{ marginLeft: 4 }}>
+                                        {tileBag.length}
+                                    </NeonText>
+                                </View>
                             </View>
-                            <View style={styles.desktopScoreRow}>
-                                {gamePlayers.map(p => (
-                                    <View key={p.id} style={[styles.miniScore, styles.desktopMiniScore, p.id === currentPlayer.id && styles.activeMiniScore]}>
-                                        <NeonText size={10} color={p.id === currentPlayer.id ? COLORS.neonCyan : COLORS.textMuted} numberOfLines={1}>{p.name}</NeonText>
-                                        <NeonText size={16} weight="bold">{playerScores[p.id]}</NeonText>
-                                    </View>
-                                ))}
+                            <View style={styles.desktopHeaderCenter}>
+                                <View style={[styles.turnPill, styles.turnPillMyTurn]}>
+                                    <NeonText size={13} color={COLORS.limeGlow} weight="bold">
+                                        {`${currentPlayer.name}'s Turn`}
+                                    </NeonText>
+                                </View>
+                            </View>
+                            <View style={styles.desktopHeaderRight}>
+                                <View style={styles.desktopScoreRow}>
+                                    {gamePlayers.map(p => (
+                                        <View key={p.id} style={[styles.miniScore, styles.desktopMiniScore, p.id === currentPlayer.id && styles.activeMiniScore]}>
+                                            <NeonText size={10} color={p.id === currentPlayer.id ? COLORS.neonCyan : COLORS.textMuted} numberOfLines={1}>{p.name}</NeonText>
+                                            <NeonText size={14} weight="bold">{playerScores[p.id]}</NeonText>
+                                        </View>
+                                    ))}
+                                </View>
+                                <MuteButton style={styles.inlineMute} />
                             </View>
                         </View>
 
                         <View style={styles.desktopMainRow}>
                             {/* ─ DESKTOP LEFT BOARD AREA ─ */}
                             <View style={styles.desktopBoardArea}>
-                                <View style={styles.desktopBoardWrapper}>
-                                    <ScrollView
-                                        ref={scrollViewRef}
-                                        style={styles.boardContainer}
-                                        contentContainerStyle={styles.boardContent}
-                                        maximumZoomScale={3}
-                                        minimumZoomScale={1}
-                                        horizontal
-                                        bounces={false}
+                                <View style={styles.desktopBoardWrapper} onLayout={handleBoardLayout}>
+                                    <View 
+                                        style={styles.gridContainer}
+                                        ref={boardGridRef}
+                                        collapsable={false}
                                     >
-                                        <ScrollView nestedScrollEnabled bounces={false} contentContainerStyle={styles.innerScrollContent}>
-                                            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                                                <View 
-                                                    style={styles.gridContainer}
-                                                    ref={boardGridRef}
-                                                    collapsable={false}
-                                                >
-                                                    {renderGrid()}
-                                                </View>
-                                            </View>
-                                        </ScrollView>
-                                    </ScrollView>
+                                        {renderGrid()}
+                                    </View>
                                 </View>
                                 {/* RACK PINNED AT BOTTOM OF BOARD AREA */}
                                 <View style={styles.desktopRackContainer}>
@@ -1087,107 +1099,88 @@ const ScrabbleScreen = ({ route, navigation }) => {
                 ) : (
                     <>
                         <View style={styles.header}>
-                            {/* Top Tier: Title, Turn Pill, End Game */}
+                            {/* Top Tier: Title + Bag, docked MuteButton, Quit */}
                             <View style={styles.headerTopRow}>
                                 <View style={styles.titleWrap}>
                                     <NeonText size={15} weight="bold" glow>SCRABBLE</NeonText>
-                                    {tilesRemaining !== undefined && (
-                                        <View style={styles.tilesBadgeCompact}>
-                                            <NeonText size={9} color={COLORS.textMuted}>🎲</NeonText>
-                                            <NeonText size={11} weight="bold" color={COLORS.neonCyan} style={{ marginLeft: 3 }}>
-                                                {tilesRemaining}
-                                            </NeonText>
-                                        </View>
-                                    )}
+                                    <View style={styles.tilesBadgeCompact}>
+                                        <NeonText size={9} color={COLORS.textMuted}>BAG</NeonText>
+                                        <NeonText size={11} weight="bold" color={COLORS.neonCyan} style={{ marginLeft: 3 }}>
+                                            {tileBag.length}
+                                        </NeonText>
+                                    </View>
                                 </View>
 
+                                <View style={styles.toolbarCluster}>
+                                    <MuteButton style={styles.inlineMute} />
+                                    <TouchableOpacity
+                                        style={styles.endGameHeaderBtn}
+                                        onPress={() => setEndGameModalVisible(true)}
+                                        activeOpacity={0.7}
+                                    >
+                                        <NeonText size={10} weight="bold" color={COLORS.hotPink}>QUIT</NeonText>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+
+                            {/* Second Tier: Turn Pill + Player Score Strip */}
+                            <View style={styles.headerSecondRow}>
                                 <View style={[styles.turnPill, styles.turnPillMyTurn]}>
-                                    <NeonText size={11} weight="bold" color={COLORS.limeGlow} numberOfLines={1}>
-                                        {`🎯 ${currentPlayer.name}'s Turn`}
+                                    <NeonText size={10} weight="bold" color={COLORS.limeGlow} numberOfLines={1}>
+                                        {`${currentPlayer.name}'s Turn`}
                                     </NeonText>
                                 </View>
 
-                                <TouchableOpacity
-                                    style={styles.endGameHeaderBtn}
-                                    onPress={() => setEndGameModalVisible(true)}
-                                    activeOpacity={0.7}
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={styles.scoreStripContent}
+                                    style={styles.scoreStrip}
                                 >
-                                    <NeonText size={10} weight="bold" color={COLORS.hotPink}>QUIT</NeonText>
-                                </TouchableOpacity>
-                            </View>
-
-                            {/* Second Tier: Scrollable Player Score Strip */}
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={false}
-                                contentContainerStyle={styles.scoreStripContent}
-                                style={styles.scoreStrip}
-                            >
-                                {gamePlayers.map((p, idx) => {
-                                    const isCurrent = p.id === currentPlayer.id;
-                                    return (
-                                        <View
-                                            key={p.id || idx}
-                                            style={[
-                                                styles.playerScoreChip,
-                                                isCurrent && styles.activePlayerScoreChip,
-                                                gamePlayers.length <= 2 && styles.playerScoreChipWide,
-                                            ]}
-                                        >
-                                            <View style={styles.playerChipNameRow}>
-                                                {isCurrent && (
-                                                    <NeonText size={8} color={COLORS.limeGlow} style={{ marginRight: 2 }}>▶</NeonText>
-                                                )}
+                                    {gamePlayers.map((p, idx) => {
+                                        const isCurrent = p.id === currentPlayer.id;
+                                        return (
+                                            <View
+                                                key={p.id || idx}
+                                                style={[
+                                                    styles.playerScoreChip,
+                                                    isCurrent && styles.activePlayerScoreChip,
+                                                ]}
+                                            >
                                                 <NeonText
-                                                    size={10}
-                                                    weight={isCurrent ? "bold" : "normal"}
+                                                    size={9}
+                                                    weight={isCurrent ? 'bold' : 'normal'}
                                                     color={isCurrent ? COLORS.neonCyan : COLORS.textMuted}
                                                     numberOfLines={1}
                                                     style={styles.playerChipName}
                                                 >
                                                     {p.name}
                                                 </NeonText>
+                                                <NeonText
+                                                    size={12}
+                                                    weight="bold"
+                                                    color={isCurrent ? COLORS.white : COLORS.textSecondary}
+                                                >
+                                                    {playerScores[p.id]}
+                                                </NeonText>
                                             </View>
-                                            <NeonText
-                                                size={14}
-                                                weight="bold"
-                                                color={isCurrent ? COLORS.white : COLORS.textSecondary}
-                                            >
-                                                {playerScores[p.id]}
-                                            </NeonText>
-                                        </View>
-                                    );
-                                })}
-                            </ScrollView>
+                                        );
+                                    })}
+                                </ScrollView>
+                            </View>
                         </View>
                     </>
                 )}
 
-
-
                 {!isDesktop && (
-                    <View style={[styles.boardWrapper, isDesktop && styles.desktopBoardWrapper]}>
-                        <ScrollView
-                            ref={scrollViewRef}
-                            style={styles.boardContainer}
-                            contentContainerStyle={styles.boardContent}
-                            maximumZoomScale={3}
-                            minimumZoomScale={1}
-                            horizontal
-                            bounces={false}
+                    <View style={styles.boardWrapper} onLayout={handleBoardLayout}>
+                        <View
+                            style={styles.gridContainer}
+                            ref={boardGridRef}
+                            collapsable={false}
                         >
-                            <ScrollView nestedScrollEnabled bounces={false} contentContainerStyle={styles.innerScrollContent}>
-                                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                                    <View 
-                                        style={styles.gridContainer}
-                                        ref={boardGridRef}
-                                        collapsable={false}
-                                    >
-                                        {renderGrid()}
-                                    </View>
-                                </View>
-                            </ScrollView>
-                        </ScrollView>
+                            {renderGrid()}
+                        </View>
                     </View>
                 )}
 
@@ -1312,10 +1305,26 @@ const ScrabbleScreen = ({ route, navigation }) => {
 
 
 const getStyles = (COLORS) => StyleSheet.create({
+    neonContainerOverride: {
+        padding: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+    },
+    toolbarCluster: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    inlineMute: {
+        position: 'relative',
+        top: 0,
+        right: 0,
+        zIndex: 1,
+    },
     header: {
-        paddingTop: Platform.OS === 'ios' ? 44 : 36,
-        paddingHorizontal: 12,
-        paddingBottom: 8,
+        paddingTop: 6,
+        paddingHorizontal: 10,
+        paddingBottom: 6,
         backgroundColor: COLORS.deepNightBlack,
         borderBottomWidth: 1,
         borderBottomColor: 'rgba(255, 255, 255, 0.08)',
@@ -1324,7 +1333,13 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 8,
+        marginBottom: 6,
+        minHeight: 38,
+    },
+    headerSecondRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
     },
     titleWrap: {
         flexDirection: 'row',
@@ -1424,6 +1439,11 @@ const getStyles = (COLORS) => StyleSheet.create({
     },
     boardWrapper: {
         flex: 1,
+        width: '100%',
+        minHeight: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 2,
     },
     mainLayout: {
         flex: 1,
@@ -1653,21 +1673,25 @@ const getStyles = (COLORS) => StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingTop: 40,
-        paddingBottom: 15,
+        paddingHorizontal: 18,
+        paddingVertical: 10,
         backgroundColor: COLORS.deepNightBlack,
         borderBottomWidth: 1,
-        borderBottomColor: '#333',
+        borderBottomColor: 'rgba(255, 255, 255, 0.1)',
     },
     desktopHeaderCenter: {
         flex: 1,
         alignItems: 'center',
     },
+    desktopHeaderRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
     desktopScoreRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 10,
+        gap: 8,
     },
     desktopMainRow: {
         flex: 1,
@@ -1678,7 +1702,7 @@ const getStyles = (COLORS) => StyleSheet.create({
     desktopBoardArea: {
         flex: 3,
         flexDirection: 'column',
-        backgroundColor: '#0a0a0a',
+        backgroundColor: 'rgba(6, 10, 22, 0.65)',
         minHeight: 0,
         overflow: 'hidden',
     },
@@ -1686,28 +1710,30 @@ const getStyles = (COLORS) => StyleSheet.create({
         flex: 1,
         width: '100%',
         minHeight: 0,
-        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 4,
     },
     desktopRackContainer: {
-        paddingVertical: 20,
+        paddingVertical: 10,
         paddingHorizontal: 10,
         backgroundColor: COLORS.deepNightBlack,
         borderTopWidth: 1,
-        borderTopColor: '#333',
+        borderTopColor: 'rgba(255, 255, 255, 0.1)',
         alignItems: 'center',
     },
     desktopRightSidebar: {
         flex: 1,
-        maxWidth: 320,
+        maxWidth: 300,
         backgroundColor: COLORS.deepNightBlack,
         borderLeftWidth: 1,
-        borderLeftColor: '#333',
-        paddingTop: 20,
+        borderLeftColor: 'rgba(255, 255, 255, 0.1)',
+        paddingTop: 16,
         zIndex: 10,
     },
     desktopMiniScore: {
-        paddingHorizontal: 15,
-        paddingVertical: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
     },
     desktopControlsScroll: {
         flexGrow: 1,

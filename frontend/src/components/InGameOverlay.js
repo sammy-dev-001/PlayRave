@@ -6,7 +6,7 @@ import SocketService from '../services/socket';
 import { useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const InGameOverlay = () => {
+const InGameOverlay = ({ hideVoiceButton = false, chatAnchor = null } = {}) => {
     const route = useRoute();
     const room = route.params?.room;
     const playerName = route.params?.playerName;
@@ -111,27 +111,29 @@ const InGameOverlay = () => {
                 style={styles.overlayContainer} 
                 pointerEvents="box-none"
             >
-                <View 
-                    style={[
-                        styles.voiceContainer, 
-                        { top: Math.max(10, insets.top + 10) }
-                    ]} 
-                    pointerEvents="box-none"
-                >
-                    <VoiceChatPanel roomId={room.id} playerName={currentUser?.name} visible={true} />
-                </View>
+                {!hideVoiceButton && (
+                    <View
+                        style={[
+                            styles.voiceContainer,
+                            { top: Math.max(10, insets.top + 10) }
+                        ]}
+                        pointerEvents="box-none"
+                    >
+                        <VoiceChatPanel roomId={room.id} playerName={currentUser?.name} visible={true} />
+                    </View>
+                )}
 
-                <View 
+                <View
                     style={[
-                        styles.chatContainer, 
-                        isChatMinimized 
-                            ? { top: Math.max(70, insets.top + 60), left: 10 }
-                            : { 
-                                bottom: chatBottom, 
-                                left: chatLeft, 
+                        styles.chatContainer,
+                        isChatMinimized
+                            ? (chatAnchor || { top: Math.max(70, insets.top + 60), left: 10 })
+                            : {
+                                bottom: chatBottom,
+                                left: chatLeft,
                                 width: chatWidth,
                               }
-                    ]} 
+                    ]}
                     pointerEvents="box-none"
                 >
                     <LiveChat
