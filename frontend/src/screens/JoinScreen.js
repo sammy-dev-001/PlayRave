@@ -3,7 +3,7 @@ import {
     View,
     StyleSheet,
     TextInput,
-    Alert,
+    Modal,
     KeyboardAvoidingView,
     Platform,
     TouchableOpacity,
@@ -35,6 +35,9 @@ const JoinScreen = ({ navigation, route }) => {
     const [code, setCode] = useState(route.params?.roomCode || '');
     const [joining, setJoining] = useState(false);
     const [joinStage, setJoinStage] = useState('joining'); // 'joining' | 'slow' | 'timeout'
+    const [validationError, setValidationError] = useState(null); // { field, title, message }
+    const nameInputRef = useRef(null);
+    const codeInputRef = useRef(null);
     const slowTimerRef = useRef(null);
     const timeoutTimerRef = useRef(null);
     const avatar = route.params?.avatar;
@@ -95,8 +98,26 @@ const JoinScreen = ({ navigation, route }) => {
     }, [reduceMotion, pulseAnim]);
 
     const handleJoin = useCallback(() => {
-        if (!name || !code) {
-            Alert.alert("Missing Info", "Please enter your name and a room code.");
+        const trimmedName = name.trim();
+        const trimmedCode = code.trim();
+
+        if (!trimmedName) {
+            HapticService.error();
+            setValidationError({
+                field: 'name',
+                title: 'ENTER NAME',
+                message: 'Please enter your name to join the party.',
+            });
+            return;
+        }
+
+        if (!trimmedCode) {
+            HapticService.error();
+            setValidationError({
+                field: 'code',
+                title: 'ENTER ROOM CODE',
+                message: 'Please enter the room code to join.',
+            });
             return;
         }
 
@@ -109,8 +130,8 @@ const JoinScreen = ({ navigation, route }) => {
         }
 
         SocketService.emit('join-room', {
-            roomId: code.toUpperCase(),
-            playerName: name,
+            roomId: trimmedCode.toUpperCase(),
+            playerName: trimmedName,
             avatar,
             avatarColor,
             userId: user?.id
@@ -311,10 +332,11 @@ const JoinScreen = ({ navigation, route }) => {
                                         <Feather name="user" size={18} color="#00E5FF" style={styles.inputIcon} />
                                     </View>
                                     <TextInput
+                                        ref={nameInputRef}
                                         nativeID="join-player-name"
                                         accessibilityLabel="Your name"
                                         style={styles.input}
-                                        placeholder="Guest"
+                                        placeholder="Enter your name..."
                                         placeholderTextColor={COLORS.textMuted}
                                         value={name}
                                         onChangeText={setName}
@@ -333,6 +355,7 @@ const JoinScreen = ({ navigation, route }) => {
                                         <Feather name="hash" size={18} color="#00E5FF" style={styles.inputIcon} />
                                     </View>
                                     <TextInput
+                                        ref={codeInputRef}
                                         nativeID="join-room-code"
                                         accessibilityLabel="Room code"
                                         style={styles.input}
@@ -370,6 +393,42 @@ const JoinScreen = ({ navigation, route }) => {
                     </View>
                 </KeyboardAvoidingView>
             </SafeAreaView>
+
+            {/* Missing Name / Code Validation Modal (works on Mobile & Web) */}
+            <Modal
+                visible={Boolean(validationError)}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setValidationError(null)}
+            >
+                <View style={styles.modalOverlay}>
+                    <GlassView material="sheet" variant="danger" radius={20} style={styles.modalContent}>
+                        <NeonText size={20} weight="bold" color={COLORS.hotPink} glow>
+                            {validationError?.title || 'ENTER NAME'}
+                        </NeonText>
+                        <NeonText size={14} color={COLORS.textSecondary} style={styles.modalBody}>
+                            {validationError?.message || 'Please enter your name to join the party.'}
+                        </NeonText>
+                        <TouchableOpacity
+                            style={styles.modalBtn}
+                            onPress={() => {
+                                const targetField = validationError?.field;
+                                setValidationError(null);
+                                if (targetField === 'name') {
+                                    setTimeout(() => nameInputRef.current?.focus(), 100);
+                                } else if (targetField === 'code') {
+                                    setTimeout(() => codeInputRef.current?.focus(), 100);
+                                }
+                            }}
+                            activeOpacity={0.75}
+                        >
+                            <NeonText size={16} color={COLORS.neonCyan} glow>
+                                OK
+                            </NeonText>
+                        </TouchableOpacity>
+                    </GlassView>
+                </View>
+            </Modal>
         </View>
     );
 };
@@ -501,6 +560,37 @@ const getStyles = (COLORS, isGlass) => StyleSheet.create({
     footerText: {
         letterSpacing: 3,
         textAlign: 'center',
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: isGlass ? 'rgba(4, 8, 18, 0.56)' : 'rgba(0, 0, 0, 0.85)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 24,
+    },
+    modalContent: {
+        backgroundColor: '#0d0d1a',
+        borderRadius: isGlass ? 20 : 18,
+        borderWidth: 1.5,
+        borderColor: COLORS.hotPink,
+        paddingVertical: 28,
+        paddingHorizontal: 24,
+        alignItems: 'center',
+        width: '100%',
+        maxWidth: 340,
+    },
+    modalBody: {
+        marginTop: 10,
+        marginBottom: 22,
+        textAlign: 'center',
+    },
+    modalBtn: {
+        paddingVertical: 10,
+        paddingHorizontal: 28,
+        borderRadius: isGlass ? 999 : 10,
+        borderWidth: 1,
+        borderColor: COLORS.neonCyan,
+        backgroundColor: isGlass ? 'rgba(56, 189, 248, 0.16)' : 'rgba(0, 248, 255, 0.1)',
     },
 });
 

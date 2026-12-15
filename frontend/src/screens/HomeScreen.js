@@ -23,6 +23,7 @@ import NeonText from '../components/NeonText';
 import GlassView from '../components/GlassView';
 import SocketService from '../services/socket';
 import SoundService from '../services/SoundService';
+import HapticService from '../services/HapticService';
 import { useThemeVisuals } from '../context/ThemeContext';
 import { getRandomAvatar, getRandomColor } from '../data/avatars';
 import { useAuth } from '../context/AuthContext';
@@ -102,6 +103,7 @@ const HomeScreen = ({ navigation }) => {
     
     // Name error modal state
     const [showNameError, setShowNameError] = useState(false);
+    const [nameErrorAction, setNameErrorAction] = useState('host'); // 'host' | 'join'
 
     // Party Micro-Games modal states
     const [showCoinFlip, setShowCoinFlip] = useState(false);
@@ -166,7 +168,10 @@ const HomeScreen = ({ navigation }) => {
     }, [clearCreateTimers]);
 
     const handleCreate = async () => {
-        if (!name) {
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+            HapticService.error();
+            setNameErrorAction('host');
             setShowNameError(true);
             return;
         }
@@ -174,14 +179,14 @@ const HomeScreen = ({ navigation }) => {
         clearCreateTimers();
         setLoading(true);
         setLoadingStage('creating');
-        if (updateUsername) updateUsername(name);
+        if (updateUsername) updateUsername(trimmedName);
 
         if (!SocketService.isConnected()) {
             SocketService.connect();
         }
 
         SocketService.emit('create-room', {
-            playerName: name,
+            playerName: trimmedName,
             avatar: selectedAvatar,
             avatarColor: selectedColor,
             userId: user?.id
@@ -197,12 +202,19 @@ const HomeScreen = ({ navigation }) => {
     };
 
     const handleJoin = async () => {
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+            HapticService.error();
+            setNameErrorAction('join');
+            setShowNameError(true);
+            return;
+        }
         await startMusicOnInteraction();
-        console.log('[HOME] Updating stored profile name to:', name);
-        if (updateUsername) updateUsername(name);
+        console.log('[HOME] Updating stored profile name to:', trimmedName);
+        if (updateUsername) updateUsername(trimmedName);
 
         navigation.navigate('Join', {
-            playerName: name,
+            playerName: trimmedName,
             avatar: selectedAvatar,
             avatarColor: selectedColor,
         });
@@ -566,7 +578,9 @@ const HomeScreen = ({ navigation }) => {
                             ENTER NAME
                         </NeonText>
                         <NeonText size={14} color={COLORS.textSecondary} style={styles.modalBody}>
-                            Please enter a name to host a session.
+                            {nameErrorAction === 'join'
+                                ? 'Please enter your name to join a party.'
+                                : 'Please enter a name to host a session.'}
                         </NeonText>
                         <TouchableOpacity
                             style={styles.modalBtn}
