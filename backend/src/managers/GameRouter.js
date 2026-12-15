@@ -530,6 +530,94 @@ class GameRouter {
         // 100% of games now use persistent 'userId' natively.
         // We no longer need to execute deep dictionary key rebinding algorithms!
     }
+
+    /**
+     * Rebind a returning player's userId inside an active game's state
+     * (e.g., when a non-host rejoined via previousUserId or playerName fallback
+     * with a newly hydrated guest/account userId).
+     */
+    async rebindPlayerUserId(roomId, oldUserId, newUserId) {
+        if (!roomId || !oldUserId || !newUserId || String(oldUserId) === String(newUserId)) {
+            return false;
+        }
+        const room = await roomManager.getRoom(roomId);
+        if (!room?.gameType || !engineRegistry[room.gameType]) return false;
+
+        const state = await this.getGameState(roomId, room.gameType);
+        if (!state || typeof state !== 'object') return false;
+
+        const oldStr = String(oldUserId);
+        const visited = new WeakSet();
+        let changed = false;
+
+        const walk = (node) => {
+            if (!node || typeof node !== 'object' || visited.has(node)) return;
+            visited.add(node);
+
+            if (Array.isArray(node)) {
+                for (let i = 0; i < node.length; i++) {
+                    if (typeof node[i] === 'string' && node[i] === oldStr) {
+                        node[i] = newUserId;
+                        changed = true;
+                    } else if (node[i] && typeof node[i] === 'object') {
+                        walk(node[i]);
+                    }
+                }
+                return;
+            }
+
+            if (node instanceof Map) {
+                if (node.has(oldUserId) || node.has(oldStr)) {
+                    const key = node.has(oldUserId) ? oldUserId : oldStr;
+                    const val = node.get(key);
+                    node.delete(key);
+                    node.set(newUserId, val);
+                    changed = true;
+                }
+                for (const val of node.values()) {
+                    if (val && typeof val === 'object') walk(val);
+                }
+                return;
+            }
+
+            if (node instanceof Set) {
+                if (node.has(oldUserId) || node.has(oldStr)) {
+                    node.delete(oldUserId);
+                    node.delete(oldStr);
+                    node.add(newUserId);
+                    changed = true;
+                }
+                return;
+            }
+
+            const keys = Object.keys(node);
+            for (const key of keys) {
+                let targetKey = key;
+                if (key === oldStr) {
+                    const val = node[key];
+                    delete node[key];
+                    node[newUserId] = val;
+                    targetKey = newUserId;
+                    changed = true;
+                }
+                const val = node[targetKey];
+                if (typeof val === 'string' && val === oldStr) {
+                    node[targetKey] = newUserId;
+                    changed = true;
+                } else if (val && typeof val === 'object') {
+                    walk(val);
+                }
+            }
+        };
+
+        walk(state);
+
+        if (changed) {
+            console.log(`[GameRouter] Rebound player userId ${oldStr} -> ${newUserId} in ${room.gameType} (${roomId})`);
+            gamePersistence.saveGame(roomId, room.gameType, state);
+        }
+        return changed;
+    }
 }
 
 module.exports = new GameRouter();

@@ -10,13 +10,13 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
-  View, TouchableOpacity, StyleSheet, Animated,
+  View, TouchableOpacity, StyleSheet, Animated, Easing,
   Modal, StatusBar, Text, Platform, useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import NeonText from '../components/NeonText';
 import NeonButton from '../components/NeonButton';
 import HapticService from '../services/HapticService';
@@ -340,56 +340,64 @@ const Die = ({ value, size, color, selected, used, style }) => (
 );
 
 // ─── Component ────────────────────────────────────────────────────────────────
+const DOCK_H = 66;
+
 const LudoVsAIScreen = ({ route, navigation }) => {
-  const { COLORS: _THEME } = useTheme();
+  const { reduceMotion } = useThemeVisuals();
   const insets = useSafeAreaInsets();
   const { width: SW, height: SH } = useWindowDimensions();
   const {
     players = [],
     isSinglePlayer = true,
     housesPerPlayer = 1,
+    p1Houses = [0, 3],
     difficulty = 'medium',
   } = route?.params || {};
 
-  const isTwoHouseMode = isSinglePlayer && housesPerPlayer === 2;
+  const isTwoHouseMode = housesPerPlayer === 2 && (isSinglePlayer || (players || []).length <= 2);
 
   const BOARD_PX = useMemo(() => {
     const availW = SW - 14 - insets.left - insets.right;
-    const availH = SH - insets.top - insets.bottom - 265;
-    return Math.max(240, Math.floor(Math.min(availW, availH, 460)));
+    // Reserve space for header, scoreBar, status line, plus Top & Bottom corner dice docks
+    const availH = SH - insets.top - insets.bottom - (124 + DOCK_H * 2);
+    return Math.max(225, Math.floor(Math.min(availW, availH, 460)));
   }, [SW, SH, insets.top, insets.bottom, insets.left, insets.right]);
-  const CELL = useMemo(() => Math.max(16, Math.floor(BOARD_PX / GRID)), [BOARD_PX]);
-
-  const seats = useMemo(
-    () => buildLudoSeats(players, isSinglePlayer, isTwoHouseMode ? 2 : 1),
-    [players, isSinglePlayer, isTwoHouseMode]
+  const CELL = useMemo(() => Math.max(15, Math.floor(BOARD_PX / GRID)), [BOARD_PX]);
+  const BOARD_SIZE = CELL * GRID;
+  const DIE_SIZE = useMemo(
+    () => Math.min(44, Math.max(36, Math.floor(BOARD_SIZE * 0.115))),
+    [BOARD_SIZE]
   );
 
-  // Build turn controllers: 2 controllers in 2-house 1v1 mode, 4 controllers in 1-house mode
+  const seats = useMemo(
+    () => buildLudoSeats(players, isSinglePlayer, isTwoHouseMode ? 2 : 1, p1Houses),
+    [players, isSinglePlayer, isTwoHouseMode, p1Houses]
+  );
+
+  // Build turn controllers: 2 controllers in 2-house 1v1 mode (1v1 vs AI or 2-human face-to-face), 4 in 1-house mode
   const controllers = useMemo(() => {
     if (isTwoHouseMode) {
-      return [
-        {
-          id: 'human',
-          name: seats[0].name,
-          isAI: false,
-          seatIndices: [0, 2],
-          color: PLAYER_COLOR[0],
-          secondaryColor: PLAYER_COLOR[2],
-          darkBg: PLAYER_DARK[0],
-          colorName: 'Pink & Yellow',
-        },
-        {
-          id: 'ai',
-          name: 'AI',
-          isAI: true,
-          seatIndices: [1, 3],
-          color: PLAYER_COLOR[1],
-          secondaryColor: PLAYER_COLOR[3],
-          darkBg: PLAYER_DARK[1],
-          colorName: 'Cyan & Green',
-        },
-      ];
+      const p1Seats = seats.filter((s) => s.ownerId === 'p1');
+      const p2Seats = seats.filter((s) => s.ownerId === 'p2');
+      const makeCtrl = (id, list) => {
+        const indices = list.map((s) => s.idx);
+        const primary = list[0];
+        const secondary = list[1];
+        const allTop = indices.length === 2 && indices.every((i) => i === 1 || i === 2);
+        const allBottom = indices.length === 2 && indices.every((i) => i === 0 || i === 3);
+        return {
+          id,
+          name: primary.name,
+          isAI: primary.isAI,
+          seatIndices: indices,
+          color: primary.color,
+          secondaryColor: secondary?.color || null,
+          darkBg: PLAYER_DARK[primary.idx],
+          colorName: secondary ? `${primary.colorName} & ${secondary.colorName}` : primary.colorName,
+          dockMode: allTop ? 'top-center' : allBottom ? 'bottom-center' : 'corner',
+        };
+      };
+      return [makeCtrl('p1', p1Seats), makeCtrl('p2', p2Seats)];
     }
     return seats.map((s) => ({
       id: s.ownerId,
@@ -400,6 +408,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       secondaryColor: null,
       darkBg: PLAYER_DARK[s.idx],
       colorName: s.colorName,
+      dockMode: 'corner',
     }));
   }, [seats, isTwoHouseMode]);
 
@@ -428,8 +437,24 @@ const LudoVsAIScreen = ({ route, navigation }) => {
   const [winScale] = useState(() => new Animated.Value(0));
 
   // Refs
-  const diceShake = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const dockPopAnim = useRef(new Animated.Value(1)).current;
+  const rollingDiceAnim = useRef([
+    {
+      x: new Animated.Value(0),
+      y: new Animated.Value(0),
+      scale: new Animated.Value(1),
+      rot: new Animated.Value(0),
+    },
+    {
+      x: new Animated.Value(0),
+      y: new Animated.Value(0),
+      scale: new Animated.Value(1),
+      rot: new Animated.Value(0),
+    },
+  ]).current;
+  const activeRollAnimRef = useRef(null);
+  const shuffleIntervalRef = useRef(null);
   const tokenRef = useRef(tokens);
   const timersRef = useRef([]);
 
@@ -444,9 +469,32 @@ const LudoVsAIScreen = ({ route, navigation }) => {
   const clearAllTimers = useCallback(() => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
+    if (shuffleIntervalRef.current) {
+      clearInterval(shuffleIntervalRef.current);
+      shuffleIntervalRef.current = null;
+    }
+    if (activeRollAnimRef.current) {
+      activeRollAnimRef.current.stop();
+      activeRollAnimRef.current = null;
+    }
   }, []);
 
   useEffect(() => () => clearAllTimers(), [clearAllTimers]);
+
+  // Subtle spring pop when the dice tray moves to the next player's house
+  useEffect(() => {
+    if (reduceMotion) {
+      dockPopAnim.setValue(1);
+      return;
+    }
+    dockPopAnim.setValue(0.86);
+    Animated.spring(dockPopAnim, {
+      toValue: 1,
+      friction: 6,
+      tension: 120,
+      useNativeDriver: USE_NATIVE_DRIVER,
+    }).start();
+  }, [turnIdx, reduceMotion, dockPopAnim]);
 
   useEffect(() => {
     if (movable.length > 0) {
@@ -462,15 +510,292 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     return undefined;
   }, [movable, pulseAnim]);
 
-  const shakeDice = useCallback(() => {
-    const make = (anim) => {
-      const steps = [-12, 10, -8, 6, -4, 2, 0].map(v =>
-        Animated.timing(anim, { toValue: v, duration: 55, useNativeDriver: USE_NATIVE_DRIVER })
-      );
-      return Animated.sequence(steps);
+  // Compute exact dock origin (center of each die inside playStage) for a controller
+  const getDockDieCenters = useCallback((ctrl) => {
+    const dockMode = ctrl?.dockMode || 'corner';
+    const seatIdx = ctrl?.seatIndices?.[0] ?? 0;
+    const dieGap = 8;
+
+    if (dockMode === 'top-center' || dockMode === 'bottom-center') {
+      const dockY = dockMode === 'top-center' ? DOCK_H / 2 : DOCK_H + BOARD_SIZE + DOCK_H / 2;
+      const midX = BOARD_SIZE / 2;
+      return [
+        { x: midX - (DIE_SIZE + dieGap) / 2, y: dockY },
+        { x: midX + (DIE_SIZE + dieGap) / 2, y: dockY },
+      ];
+    }
+
+    // Seat 0 (Pink): bottom-left | Seat 1 (Cyan): top-left
+    // Seat 2 (Yellow): top-right | Seat 3 (Green): bottom-right
+    const isTop = seatIdx === 1 || seatIdx === 2;
+    const isLeft = seatIdx === 0 || seatIdx === 1;
+    const dockY = isTop ? DOCK_H / 2 : DOCK_H + BOARD_SIZE + DOCK_H / 2;
+    const trayPad = 10;
+    const leftEdgeX = isLeft
+      ? trayPad + DIE_SIZE / 2
+      : BOARD_SIZE - trayPad - DIE_SIZE * 1.5 - dieGap;
+    return [
+      { x: leftEdgeX, y: dockY },
+      { x: leftEdgeX + DIE_SIZE + dieGap, y: dockY },
+    ];
+  }, [BOARD_SIZE, DIE_SIZE]);
+
+  /**
+   * 4-stage realistic tabletop dice throw:
+   *  1) Toss out from the active player's house corner/edge onto the board center (arc lift + spin)
+   *  2) Damped double bounce + short skid into organic resting tilt & final faces [d1, d2]
+   *  3) Brief hold on the board so everyone sees the fallen dice
+   *  4) Smooth glide back into the player's dock (straightening to nearest upright 360°)
+   */
+  const playDiceRollOut = useCallback((ctrl, finalDice, { isAI = false, onFinished }) => {
+    if (shuffleIntervalRef.current) {
+      clearInterval(shuffleIntervalRef.current);
+      shuffleIntervalRef.current = null;
+    }
+    if (activeRollAnimRef.current) {
+      activeRollAnimRef.current.stop();
+      activeRollAnimRef.current = null;
+    }
+
+    setIsRolling(true);
+
+    if (reduceMotion) {
+      setDice(finalDice);
+      addTimeout(() => {
+        setIsRolling(false);
+        onFinished?.();
+      }, 180);
+      return;
+    }
+
+    const origins = getDockDieCenters(ctrl);
+    const centerX = BOARD_SIZE / 2;
+    const centerY = DOCK_H + BOARD_SIZE / 2;
+
+    // Slight natural scatter around the center arena so dice never overlap
+    const jitter = () => (Math.random() - 0.5) * 16;
+    const spread = Math.max(DIE_SIZE * 0.72, 28);
+    const targets = [
+      {
+        x: centerX - spread + jitter(),
+        y: centerY - 6 + jitter(),
+        spinDir: 1,
+        restTilt: (Math.random() - 0.5) * 28,
+      },
+      {
+        x: centerX + spread + jitter(),
+        y: centerY + 10 + jitter(),
+        spinDir: -1,
+        restTilt: (Math.random() - 0.5) * 28,
+      },
+    ];
+
+    const tossMs = isAI ? 270 : 330;
+    const bounce1Ms = isAI ? 130 : 160;
+    const bounce2Ms = isAI ? 115 : 140;
+    const holdMs = isAI ? 260 : 380;
+    const returnMs = isAI ? 250 : 310;
+
+    // Initialize at exact dock origins
+    [0, 1].forEach((i) => {
+      rollingDiceAnim[i].x.setValue(origins[i].x);
+      rollingDiceAnim[i].y.setValue(origins[i].y);
+      rollingDiceAnim[i].scale.setValue(1);
+      rollingDiceAnim[i].rot.setValue(0);
+    });
+
+    if (!isAI) HapticService.impact('medium');
+
+    // Rapid face tumble during flight, snapping to real [d1, d2] on first bounce
+    shuffleIntervalRef.current = setInterval(() => {
+      setDice([Math.ceil(Math.random() * 6), Math.ceil(Math.random() * 6)]);
+    }, 55);
+
+    addTimeout(() => {
+      if (!isAI) HapticService.impact('medium');
+    }, tossMs);
+
+    addTimeout(() => {
+      if (shuffleIntervalRef.current) {
+        clearInterval(shuffleIntervalRef.current);
+        shuffleIntervalRef.current = null;
+      }
+      setDice(finalDice);
+      if (!isAI) HapticService.impact('light');
+    }, tossMs + bounce1Ms * 0.65);
+
+    addTimeout(() => {
+      if (!isAI) HapticService.notification('success');
+    }, tossMs + bounce1Ms + bounce2Ms);
+
+    const buildDieSequence = (i) => {
+      const a = rollingDiceAnim[i];
+      const orig = origins[i];
+      const tgt = targets[i];
+      const dx = tgt.x - orig.x;
+      const dy = tgt.y - orig.y;
+
+      // Impact 1 lands at ~84% along the throw vector, then skids to 96% and 100%
+      const hit1X = orig.x + dx * 0.84;
+      const hit1Y = orig.y + dy * 0.84;
+      const hit2X = orig.x + dx * 0.96;
+      const hit2Y = orig.y + dy * 0.96;
+
+      const fullTurns = tgt.spinDir * 720; // 2 crisp full rotations
+      const settleRot = fullTurns + tgt.restTilt;
+
+      return Animated.sequence([
+        // 1) Launch arc from player's house onto the board
+        Animated.parallel([
+          Animated.timing(a.x, {
+            toValue: hit1X,
+            duration: tossMs,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(a.y, {
+            toValue: hit1Y,
+            duration: tossMs,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.sequence([
+            Animated.timing(a.scale, {
+              toValue: 1.38,
+              duration: Math.round(tossMs * 0.5),
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+            Animated.timing(a.scale, {
+              toValue: 0.93,
+              duration: Math.round(tossMs * 0.5),
+              easing: Easing.in(Easing.quad),
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+          ]),
+          Animated.timing(a.rot, {
+            toValue: fullTurns * 0.78,
+            duration: tossMs,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+        // 2) First tabletop bounce + skid
+        Animated.parallel([
+          Animated.timing(a.x, {
+            toValue: hit2X,
+            duration: bounce1Ms,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(a.y, {
+            toValue: hit2Y,
+            duration: bounce1Ms,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.sequence([
+            Animated.timing(a.scale, {
+              toValue: 1.16,
+              duration: Math.round(bounce1Ms * 0.45),
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+            Animated.timing(a.scale, {
+              toValue: 0.97,
+              duration: Math.round(bounce1Ms * 0.55),
+              easing: Easing.in(Easing.quad),
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+          ]),
+          Animated.timing(a.rot, {
+            toValue: fullTurns * 0.95 + tgt.restTilt * 0.5,
+            duration: bounce1Ms,
+            easing: Easing.out(Easing.quad),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+        // 3) Second tiny bounce + settle into resting tilt
+        Animated.parallel([
+          Animated.timing(a.x, {
+            toValue: tgt.x,
+            duration: bounce2Ms,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(a.y, {
+            toValue: tgt.y,
+            duration: bounce2Ms,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.sequence([
+            Animated.timing(a.scale, {
+              toValue: 1.07,
+              duration: Math.round(bounce2Ms * 0.45),
+              easing: Easing.out(Easing.quad),
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+            Animated.timing(a.scale, {
+              toValue: 1.04,
+              duration: Math.round(bounce2Ms * 0.55),
+              easing: Easing.inOut(Easing.quad),
+              useNativeDriver: USE_NATIVE_DRIVER,
+            }),
+          ]),
+          Animated.timing(a.rot, {
+            toValue: settleRot,
+            duration: bounce2Ms,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+        // 4) Hold on the board so everyone clearly sees the result
+        Animated.delay(holdMs),
+        // 5) Smooth glide back into the player's corner dock (straighten to nearest 360° multiple)
+        Animated.parallel([
+          Animated.timing(a.x, {
+            toValue: orig.x,
+            duration: returnMs,
+            easing: Easing.inOut(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(a.y, {
+            toValue: orig.y,
+            duration: returnMs,
+            easing: Easing.inOut(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(a.scale, {
+            toValue: 1,
+            duration: returnMs,
+            easing: Easing.inOut(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(a.rot, {
+            toValue: fullTurns,
+            duration: returnMs,
+            easing: Easing.inOut(Easing.cubic),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ]),
+      ]);
     };
-    Animated.parallel([make(diceShake[0]), make(diceShake[1])]).start();
-  }, [diceShake]);
+
+    const composite = Animated.parallel([buildDieSequence(0), buildDieSequence(1)]);
+    activeRollAnimRef.current = composite;
+    composite.start(({ finished }) => {
+      if (shuffleIntervalRef.current) {
+        clearInterval(shuffleIntervalRef.current);
+        shuffleIntervalRef.current = null;
+      }
+      activeRollAnimRef.current = null;
+      if (!finished) return;
+      setDice(finalDice);
+      setIsRolling(false);
+      onFinished?.();
+    });
+  }, [BOARD_SIZE, DIE_SIZE, getDockDieCenters, rollingDiceAnim, reduceMotion, addTimeout]);
 
   const computeMovable = useCallback((dv, currentTokens, seatIndices) => {
     const ownerFn = ownerOfRef.current;
@@ -557,37 +882,28 @@ const LudoVsAIScreen = ({ route, navigation }) => {
   }, [advanceTurn, addTimeout, winScale, computeMovable]);
 
   const activeCtrl = controllers[turnIdx] || controllers[0];
+  const activeDockSeat = activeCtrl.seatIndices[0] ?? 0;
 
   const rollDice = useCallback(() => {
     if (rolled || winner || activeCtrl.isAI || isRolling) return;
-    setIsRolling(true);
-    HapticService.impact('medium');
-    shakeDice();
+    const d1 = Math.ceil(Math.random() * 6);
+    const d2 = Math.ceil(Math.random() * 6);
+    const currentDice = [d1, d2];
 
-    let shuffles = 0;
-    const interval = setInterval(() => {
-      setDice([Math.ceil(Math.random() * 6), Math.ceil(Math.random() * 6)]);
-      if (shuffles % 2 === 0) HapticService.impact('light');
-      shuffles++;
-
-      if (shuffles > 8) {
-        clearInterval(interval);
-        const d1 = Math.ceil(Math.random() * 6);
-        const d2 = Math.ceil(Math.random() * 6);
-        const currentDice = [d1, d2];
-        setDice(currentDice);
+    setMessage(`${activeCtrl.name} rolls…`);
+    playDiceRollOut(activeCtrl, currentDice, {
+      isAI: false,
+      onFinished: () => {
         setRolled(true);
         setUsedDice([false, false]);
         setSelectedDie(null);
         setMovable([]);
-        setIsRolling(false);
-        HapticService.notification('success');
 
         const mv1 = computeMovable(d1, tokenRef.current, activeCtrl.seatIndices);
         const mv2 = computeMovable(d2, tokenRef.current, activeCtrl.seatIndices);
         if (mv1.length === 0 && mv2.length === 0) {
-          setMessage(`${activeCtrl.name}: No moves available! Passing…`);
-          addTimeout(() => advanceTurn(turnIdx, currentDice), 1100);
+          setMessage(`${activeCtrl.name}: Rolled ${d1} & ${d2} — no moves! Passing…`);
+          addTimeout(() => advanceTurn(turnIdx, currentDice), 1000);
         } else {
           const allMovable = [...mv1, ...mv2].filter(
             (v, i, a) => a.findIndex(t => t.player === v.player && t.id === v.id) === i
@@ -595,9 +911,9 @@ const LudoVsAIScreen = ({ route, navigation }) => {
           setMovable(allMovable);
           setMessage(`${activeCtrl.name}: Select a die or tap a glowing token.`);
         }
-      }
-    }, 50);
-  }, [rolled, winner, activeCtrl, isRolling, shakeDice, turnIdx, advanceTurn, addTimeout, computeMovable]);
+      },
+    });
+  }, [rolled, winner, activeCtrl, isRolling, playDiceRollOut, turnIdx, advanceTurn, addTimeout, computeMovable]);
 
   const selectDie = (idx) => {
     if (!rolled || usedDice[idx] || activeCtrl.isAI || winner) return;
@@ -635,7 +951,7 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       if (options.length === 1) {
         options[0]();
       } else if (options.length > 1) {
-        setMessage('Select a die at the bottom first!');
+        setMessage('Tap one of your dice first!');
         HapticService.notification('warning');
       }
     }
@@ -646,60 +962,65 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     const ctrl = controllersRef.current[turnIdx];
     if (winner || !ctrl?.isAI || rolled) return;
 
-    const delayRoll = { easy: 750, medium: 1000, hard: 1200 }[difficulty] ?? 1000;
+    const delayRoll = { easy: 450, medium: 650, hard: 800 }[difficulty] ?? 650;
 
     const t1 = addTimeout(() => {
       const d1 = Math.ceil(Math.random() * 6);
       const d2 = Math.ceil(Math.random() * 6);
       const diceVals = [d1, d2];
-      setDice(diceVals);
-      setRolled(true);
-      setUsedDice([false, false]);
-      shakeDice();
 
-      addTimeout(() => {
-        const ownerFn = ownerOfRef.current;
-        let current = tokenRef.current;
-        const used = [false, false];
+      playDiceRollOut(ctrl, diceVals, {
+        isAI: true,
+        onFinished: () => {
+          setRolled(true);
+          setUsedDice([false, false]);
 
-        // 2 passes so if die 1 is a 6 that spawns a token, die 0 can advance it
-        for (let pass = 0; pass < 2; pass++) {
-          for (let i = 0; i < 2; i++) {
-            if (used[i]) continue;
-            const chosen = aiPickToken(current, diceVals[i], difficulty, ctrl.seatIndices, ownerFn);
-            if (!chosen) continue;
+          addTimeout(() => {
+            const ownerFn = ownerOfRef.current;
+            let current = tokenRef.current;
+            const used = [false, false];
 
-            const moved = applyMove(chosen, diceVals[i]);
-            let next = current.map(t =>
-              t.player === chosen.player && t.id === chosen.id ? moved : t
-            );
-            next = resolveCapture(moved, next, ownerFn);
-            current = next;
-            used[i] = true;
-          }
-        }
+            // 2 passes so if die 1 is a 6 that spawns a token, die 0 can advance it
+            for (let pass = 0; pass < 2; pass++) {
+              for (let i = 0; i < 2; i++) {
+                if (used[i]) continue;
+                const chosen = aiPickToken(current, diceVals[i], difficulty, ctrl.seatIndices, ownerFn);
+                if (!chosen) continue;
 
-        setTokens(current);
-        setUsedDice([true, true]);
+                const moved = applyMove(chosen, diceVals[i]);
+                let next = current.map(t =>
+                  t.player === chosen.player && t.id === chosen.id ? moved : t
+                );
+                next = resolveCapture(moved, next, ownerFn);
+                current = next;
+                used[i] = true;
+              }
+            }
 
-        if (isControllerDone(current, ctrl.seatIndices)) {
-          setWinner(ctrl);
-          Animated.spring(winScale, { toValue: 1, friction: 5, tension: 80, useNativeDriver: USE_NATIVE_DRIVER }).start();
-          addTimeout(() => setShowWinner(true), 500);
-          return;
-        }
+            setTokens(current);
+            setUsedDice([true, true]);
 
-        addTimeout(() => {
-          advanceTurn(turnIdx, diceVals);
-        }, 550);
-      }, delayRoll * 0.65);
+            if (isControllerDone(current, ctrl.seatIndices)) {
+              setWinner(ctrl);
+              Animated.spring(winScale, { toValue: 1, friction: 5, tension: 80, useNativeDriver: USE_NATIVE_DRIVER }).start();
+              addTimeout(() => setShowWinner(true), 500);
+              return;
+            }
+
+            addTimeout(() => {
+              advanceTurn(turnIdx, diceVals);
+            }, 420);
+          }, 260);
+        },
+      });
     }, delayRoll);
 
     return () => clearTimeout(t1);
-  }, [turnIdx, rolled, winner, difficulty, addTimeout, shakeDice, advanceTurn, winScale]);
+  }, [turnIdx, rolled, winner, difficulty, addTimeout, playDiceRollOut, advanceTurn, winScale]);
 
   const reset = () => {
     clearAllTimers();
+    setIsRolling(false);
     setTokens(makeTokens());
     setTurnIdx(0);
     setDice([1, 1]);
@@ -834,6 +1155,153 @@ const LudoVsAIScreen = ({ route, navigation }) => {
     );
   };
 
+  // ── Active Dice Tray Builder (supports corner docking AND centered face-to-face docking) ──
+  const buildActiveTray = ({ isRightSide = false, rotate180 = false, keyProp }) => {
+    const canRoll = !rolled && !activeCtrl.isAI && !isRolling;
+    const statusLabel = isRolling
+      ? 'ROLLING…'
+      : activeCtrl.isAI
+        ? 'AI TURN'
+        : !rolled
+          ? 'ROLL'
+          : usedDice[0] && usedDice[1]
+            ? 'DONE'
+            : 'PICK DIE';
+
+    const labelBlock = (
+      <View style={[styles.trayInfo, isRightSide && { alignItems: 'flex-end' }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          {canRoll && <Ionicons name="dice-outline" size={14} color={activeCtrl.color} />}
+          {activeCtrl.isAI && <Ionicons name="hardware-chip-outline" size={12} color={activeCtrl.color} />}
+          <NeonText size={11} weight="bold" color={activeCtrl.color}>
+            {statusLabel}
+          </NeonText>
+        </View>
+        <NeonText size={9} color="#9CA3AF" numberOfLines={1} style={{ maxWidth: 88 }}>
+          {activeCtrl.name}
+        </NeonText>
+      </View>
+    );
+
+    const dicePair = (
+      <View style={[styles.trayDicePair, isRolling && { opacity: 0 }]}>
+        {[0, 1].map((idx) => {
+          const canSelect = rolled && !usedDice[idx] && !activeCtrl.isAI && !winner && !isRolling;
+          return (
+            <TouchableOpacity
+              key={idx}
+              onPress={() => (canSelect ? selectDie(idx) : canRoll ? rollDice() : null)}
+              activeOpacity={0.8}
+              disabled={isRolling || activeCtrl.isAI}
+            >
+              <Die
+                value={dice[idx]}
+                size={DIE_SIZE}
+                color={activeCtrl.color}
+                selected={selectedDie === idx}
+                used={usedDice[idx]}
+              />
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    );
+
+    return (
+      <Animated.View
+        key={keyProp}
+        style={{
+          transform: [
+            { scale: dockPopAnim },
+            ...(rotate180 ? [{ rotate: '180deg' }] : []),
+          ],
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={canRoll ? 0.8 : 1}
+          onPress={() => { if (canRoll) rollDice(); }}
+          style={[
+            styles.activeDiceTray,
+            {
+              borderColor: activeCtrl.color,
+              backgroundColor: activeCtrl.darkBg,
+              shadowColor: activeCtrl.color,
+            },
+          ]}
+        >
+          {isRightSide ? (
+            <>
+              {labelBlock}
+              {dicePair}
+            </>
+          ) : (
+            <>
+              {dicePair}
+              {labelBlock}
+            </>
+          )}
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
+
+  const renderCornerDiceTray = (seatIdx) => {
+    const isActiveDock = !winner && activeCtrl.dockMode === 'corner' && activeDockSeat === seatIdx;
+    const seat = seats[seatIdx];
+    const isRightSide = seatIdx === 2 || seatIdx === 3;
+    const isTopHumanPassPlay = !isSinglePlayer && !activeCtrl.isAI && (seatIdx === 1 || seatIdx === 2);
+
+    if (!isActiveDock) {
+      return (
+        <View
+          key={`dock-${seatIdx}`}
+          style={[
+            styles.inactiveCornerTag,
+            {
+              borderColor: `${seat.color}33`,
+            },
+          ]}
+        >
+          <View style={[styles.cornerDot, { backgroundColor: seat.color }]} />
+          <NeonText size={10} color={`${seat.color}AA`} numberOfLines={1}>
+            {seat.name}
+          </NeonText>
+        </View>
+      );
+    }
+
+    return buildActiveTray({
+      isRightSide,
+      rotate180: isTopHumanPassPlay,
+      keyProp: `dock-${seatIdx}`,
+    });
+  };
+
+  const renderEdgeDockRow = (edge) => {
+    const isCenteredHere = !winner && activeCtrl.dockMode === `${edge}-center`;
+    if (isCenteredHere) {
+      const rotate180 = edge === 'top' && !isSinglePlayer && !activeCtrl.isAI;
+      return (
+        <View style={[styles.dockRow, styles.dockRowCentered, { height: DOCK_H }]}>
+          {buildActiveTray({
+            isRightSide: false,
+            rotate180,
+            keyProp: `dock-${edge}-center`,
+          })}
+        </View>
+      );
+    }
+
+    const leftSeat = edge === 'top' ? 1 : 0;
+    const rightSeat = edge === 'top' ? 2 : 3;
+    return (
+      <View style={[styles.dockRow, { height: DOCK_H }]}>
+        {renderCornerDiceTray(leftSeat)}
+        {renderCornerDiceTray(rightSeat)}
+      </View>
+    );
+  };
+
   return (
     <View
       style={[
@@ -924,82 +1392,79 @@ const LudoVsAIScreen = ({ route, navigation }) => {
       <NeonText
         size={12}
         color={activeCtrl.color}
-        style={{ textAlign: 'center', marginHorizontal: 16, marginBottom: 4 }}
+        style={{ textAlign: 'center', marginHorizontal: 16, marginBottom: 2 }}
       >
         {message}
       </NeonText>
 
-      {/* Board */}
-      <View style={[styles.boardWrap, { minHeight: CELL * GRID + 8 }]}>
-        <View style={[styles.board, { width: CELL * GRID, height: CELL * GRID }]}>
-          <LudoHomeBase color={PLAYER_COLOR[0]} top={9 * CELL} left={0} size={6 * CELL} label={seats[0].name} isActive={activeCtrl.seatIndices.includes(0) && !winner} />
-          <LudoHomeBase color={PLAYER_COLOR[1]} top={0} left={0} size={6 * CELL} label={seats[1].name} isActive={activeCtrl.seatIndices.includes(1) && !winner} />
-          <LudoHomeBase color={PLAYER_COLOR[2]} top={0} left={9 * CELL} size={6 * CELL} label={seats[2].name} isActive={activeCtrl.seatIndices.includes(2) && !winner} />
-          <LudoHomeBase color={PLAYER_COLOR[3]} top={9 * CELL} left={9 * CELL} size={6 * CELL} label={seats[3].name} isActive={activeCtrl.seatIndices.includes(3) && !winner} />
-          <LudoCenterGoal size={3 * CELL} top={6 * CELL} left={6 * CELL} />
+      {/* Play Stage: Top Corner Dock (Cyan/Yellow) + Board + Bottom Corner Dock (Pink/Green) + Rolling Dice Overlay */}
+      <View style={styles.boardWrap}>
+        <View style={[styles.playStage, { width: BOARD_SIZE, height: BOARD_SIZE + DOCK_H * 2 }]}>
+          {/* Top Dice Dock Row (Cyan Left / Yellow Right, or centered when Top pair owned together) */}
+          {renderEdgeDockRow('top')}
 
-          <View style={{ flex: 1, zIndex: 10 }} pointerEvents="box-none">
-            {Array.from({ length: GRID }, (_, row) => (
-              <View key={row} style={{ flexDirection: 'row', height: CELL }} pointerEvents="box-none">
-                {Array.from({ length: GRID }, (_, col) => renderCell(row, col))}
-              </View>
-            ))}
+          {/* Board */}
+          <View style={[styles.board, { width: BOARD_SIZE, height: BOARD_SIZE }]}>
+            <LudoHomeBase color={PLAYER_COLOR[0]} top={9 * CELL} left={0} size={6 * CELL} label={seats[0].name} isActive={activeCtrl.seatIndices.includes(0) && !winner} />
+            <LudoHomeBase color={PLAYER_COLOR[1]} top={0} left={0} size={6 * CELL} label={seats[1].name} isActive={activeCtrl.seatIndices.includes(1) && !winner} />
+            <LudoHomeBase color={PLAYER_COLOR[2]} top={0} left={9 * CELL} size={6 * CELL} label={seats[2].name} isActive={activeCtrl.seatIndices.includes(2) && !winner} />
+            <LudoHomeBase color={PLAYER_COLOR[3]} top={9 * CELL} left={9 * CELL} size={6 * CELL} label={seats[3].name} isActive={activeCtrl.seatIndices.includes(3) && !winner} />
+            <LudoCenterGoal size={3 * CELL} top={6 * CELL} left={6 * CELL} />
+
+            <View style={{ flex: 1, zIndex: 10 }} pointerEvents="box-none">
+              {Array.from({ length: GRID }, (_, row) => (
+                <View key={row} style={{ flexDirection: 'row', height: CELL }} pointerEvents="box-none">
+                  {Array.from({ length: GRID }, (_, col) => renderCell(row, col))}
+                </View>
+              ))}
+            </View>
           </View>
+
+          {/* Bottom Dice Dock Row (Pink Left / Green Right, or centered when Bottom pair owned together) */}
+          {renderEdgeDockRow('bottom')}
+
+          {/* Clip-proof Tabletop Roll-Out Overlay (dice launch from active corner onto board & glide back) */}
+          {isRolling && !reduceMotion && (
+            <View style={styles.rollingOverlay} pointerEvents="none">
+              {[0, 1].map((idx) => {
+                const anim = rollingDiceAnim[idx];
+                const rotateDeg = anim.rot.interpolate({
+                  inputRange: [-1080, 1080],
+                  outputRange: ['-1080deg', '1080deg'],
+                });
+                return (
+                  <Animated.View
+                    key={idx}
+                    style={[
+                      styles.flyingDieWrap,
+                      {
+                        width: DIE_SIZE,
+                        height: DIE_SIZE,
+                        left: -DIE_SIZE / 2,
+                        top: -DIE_SIZE / 2,
+                        transform: [
+                          { translateX: anim.x },
+                          { translateY: anim.y },
+                          { scale: anim.scale },
+                          { rotate: rotateDeg },
+                        ],
+                      },
+                    ]}
+                  >
+                    <Die
+                      value={dice[idx]}
+                      size={DIE_SIZE}
+                      color={activeCtrl.color}
+                      selected={false}
+                      used={false}
+                    />
+                  </Animated.View>
+                );
+              })}
+            </View>
+          )}
         </View>
       </View>
-
-      {/* Dice Controls */}
-      <TouchableOpacity
-        style={styles.diceArea}
-        activeOpacity={1}
-        onPress={() => { if (!rolled && !activeCtrl.isAI) rollDice(); }}
-      >
-        <View style={styles.diceRow} pointerEvents="box-none">
-          {[0, 1].map(idx => {
-            const canSelect = rolled && !usedDice[idx] && !activeCtrl.isAI && !winner;
-            return (
-              <Animated.View key={idx} style={{ transform: [{ translateX: diceShake[idx] }] }}>
-                <TouchableOpacity
-                  onPress={() => canSelect ? selectDie(idx) : (!rolled && !activeCtrl.isAI ? rollDice() : null)}
-                  activeOpacity={0.8}
-                >
-                  <Die
-                    value={dice[idx]}
-                    size={52}
-                    color={activeCtrl.color}
-                    selected={selectedDie === idx}
-                    used={usedDice[idx]}
-                    style={{ marginHorizontal: 10 }}
-                  />
-                </TouchableOpacity>
-              </Animated.View>
-            );
-          })}
-        </View>
-
-        {!rolled && !activeCtrl.isAI && !winner && (
-          <TouchableOpacity style={[styles.rollBtn, { borderColor: activeCtrl.color, backgroundColor: `${activeCtrl.color}14` }]} onPress={rollDice}>
-            <Ionicons name="dice-outline" size={20} color={activeCtrl.color} />
-            <NeonText size={14} color={activeCtrl.color} weight="bold" style={{ marginLeft: 8 }}>
-              ROLL DICE ({activeCtrl.name.toUpperCase()})
-            </NeonText>
-          </TouchableOpacity>
-        )}
-
-        {activeCtrl.isAI && !winner && (
-          <NeonText size={11} color={activeCtrl.color} style={{ marginTop: 6 }}>
-            {activeCtrl.name} is rolling…
-          </NeonText>
-        )}
-
-        {rolled && !activeCtrl.isAI && !winner && (
-          <NeonText size={10} color="#777" style={{ marginTop: 4 }}>
-            {usedDice[0] && usedDice[1]
-              ? 'Both dice used'
-              : `Die ${!usedDice[0] ? '1' : '2'} still available`}
-          </NeonText>
-        )}
-      </TouchableOpacity>
 
       {/* Winner Modal */}
       <Modal visible={showWinner} transparent animationType="fade">
@@ -1084,7 +1549,69 @@ const styles = StyleSheet.create({
   },
   boardWrap: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
-    paddingVertical: 2,
+  },
+  playStage: {
+    position: 'relative',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  dockRow: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  dockRowCentered: {
+    justifyContent: 'center',
+  },
+  activeDiceTray: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1.75,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.75,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  trayDicePair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  trayInfo: {
+    justifyContent: 'center',
+    gap: 1,
+  },
+  inactiveCornerTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    backgroundColor: 'rgba(12, 14, 28, 0.55)',
+    maxWidth: 120,
+  },
+  cornerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  rollingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+    elevation: 30,
+  },
+  flyingDieWrap: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   board: {
     borderWidth: 2, borderColor: LUDO_RAVE_THEME.tileBorder,
@@ -1110,16 +1637,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff', borderRadius: 5,
     width: 12, height: 12,
     justifyContent: 'center', alignItems: 'center',
-  },
-  diceArea: {
-    alignItems: 'center', paddingVertical: 8, paddingBottom: 14,
-  },
-  diceRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  rollBtn: {
-    flexDirection: 'row', alignItems: 'center',
-    borderWidth: 2, borderRadius: 16,
-    paddingHorizontal: 22, paddingVertical: 9,
-    marginTop: 2,
   },
   overlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.88)',

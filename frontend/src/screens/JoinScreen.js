@@ -134,7 +134,9 @@ const JoinScreen = ({ navigation, route }) => {
             playerName: trimmedName,
             avatar,
             avatarColor,
-            userId: user?.id
+            userId: user?.id || SocketService.userId,
+            previousUserId: route.params?.previousUserId || undefined,
+            isRejoin: Boolean(route.params?.isRejoining),
         });
 
         slowTimerRef.current = setTimeout(() => {
@@ -144,7 +146,7 @@ const JoinScreen = ({ navigation, route }) => {
         timeoutTimerRef.current = setTimeout(() => {
             setJoinStage('timeout');
         }, 12000);
-    }, [name, code, avatar, avatarColor, user?.id, clearJoinTimers]);
+    }, [name, code, avatar, avatarColor, user?.id, route.params?.previousUserId, route.params?.isRejoining, clearJoinTimers]);
 
     useEffect(() => {
         if (route.params?.isRejoining && name && code) {
@@ -174,7 +176,7 @@ const JoinScreen = ({ navigation, route }) => {
             // Clear before navigating — onGameStateSync checks this ref as its guard.
             // Setting it to null here makes every subsequent call a no-op.
             roomRef.current = null;
-            const myUid = user?.id;
+            const myUid = user?.id || SocketService.userId;
             const isHost = room?.players?.find(p => (p.uid || p.userId) === myUid)?.isHost || false;
             navigateToGame(navigation, room, gameState, name, isHost);
         };
@@ -190,7 +192,7 @@ const JoinScreen = ({ navigation, route }) => {
                     playerName: name,
                     avatar,
                     avatarColor,
-                    userId: user?.id,
+                    userId: user?.id || SocketService.userId,
                     gameType: room.gameType,
                     savedAt: Date.now(),
                 }));
@@ -210,7 +212,7 @@ const JoinScreen = ({ navigation, route }) => {
                 // Room is in LOBBY — standard flow.
                 // Derive isHost from the player list, not hardcoded false.
                 // A host who re-enters via JoinScreen should still see the host UI.
-                const myUid = user?.id;
+                const myUid = user?.id || SocketService.userId;
                 const resolvedIsHost = room?.players?.find(
                     p => (p.uid || p.userId) === myUid
                 )?.isHost || false;
@@ -240,6 +242,10 @@ const JoinScreen = ({ navigation, route }) => {
             setJoining(false);
             setJoinStage('joining');
             HapticService.error();
+
+            if (route.params?.isRejoining && (message === 'Room not found' || message === 'Game already in progress')) {
+                SocketService.clearRoomData();
+            }
             
             let displayMessage = message;
             if (message === 'Room not found') {
@@ -263,7 +269,7 @@ const JoinScreen = ({ navigation, route }) => {
             SocketService.off('game-state-sync', onGameStateSync);
             SocketService.off('error', onError);
         };
-    }, [navigation, name, user?.id, avatar, avatarColor, clearJoinTimers]);
+    }, [navigation, name, user?.id, avatar, avatarColor, route.params?.isRejoining, clearJoinTimers]);
 
 
     return (

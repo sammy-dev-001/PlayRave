@@ -119,50 +119,109 @@ module.exports = function configureSocketGateway(io) {
             socket.emit('room-created', roomManager.getRoomSnapshot(room.id));
         });
 
-        socket.on('join-room', async ({ roomId, playerName, avatar, avatarColor, userId: payloadUserId }) => {
+        socket.on('join-room', async ({ roomId, playerName, avatar, avatarColor, userId: payloadUserId, previousUserId, isRejoin }) => {
             if (!checkRateLimit(socket, 'join-room')) return;
             const userId = socket.userId || payloadUserId;
             if (!userId) {
                 socket.emit('error', { message: 'Missing user credentials to join room' });
                 return;
             }
+            const cleanRoomId = String(roomId || '').trim().toUpperCase();
             socket.userId = userId;
-            console.log('[Gateway] join-room:', roomId, playerName, userId);
-            const joinResult = await roomManager.joinRoom(roomId, userId, socket.id, playerName, avatar, avatarColor);
+            console.log('[Gateway] join-room:', cleanRoomId, playerName, userId, previousUserId ? `(prev: ${previousUserId})` : '');
+
+            const joinResult = await roomManager.joinRoom(
+                cleanRoomId,
+                userId,
+                socket.id,
+                playerName,
+                avatar,
+                avatarColor,
+                {
+                    previousUserId,
+                    isRejoin: Boolean(isRejoin),
+                    isSocketActive: (sid) => Boolean(sid && io.sockets.sockets.get(sid)?.connected),
+                }
+            );
             if (joinResult.error) {
                 socket.emit('error', { message: joinResult.error });
                 return;
             }
-            sessionManager.registerClient(userId, socket.id, { playerName, avatar, avatarColor, roomId });
-            socket.join(roomId);
 
-            if (joinResult.isRejoin && joinResult.oldSocketId) {
-                const room = await roomManager.getRoom(roomId);
-                if (room && (room.gameState === 'PLAYING' || room.gameState === 'GAMEOVER')) {
-                    gameRouter.updatePlayerSocket(roomId, joinResult.oldSocketId, socket.id);
+            // Cancel any pending disconnect grace timers on both the current and prior userId
+            sessionManager.cancelDisconnect(userId);
+            if (joinResult.oldUserId && String(joinResult.oldUserId) !== String(userId)) {
+                sessionManager.cancelDisconnect(joinResult.oldUserId);
+                sessionManager.purgeClient(joinResult.oldUserId);
+            }
+
+            // Supersede any lingering old socket so a delayed ping timeout can't mark this player away
+            if (joinResult.oldSocketId && joinResult.oldSocketId !== socket.id) {
+                const oldSocket = io.sockets.sockets.get(joinResult.oldSocketId);
+                if (oldSocket) {
+                    oldSocket.data = oldSocket.data || {};
+                    oldSocket.data.superseded = true;
+                    oldSocket.emit('session-superseded');
+                    oldSocket.disconnect(true);
                 }
             }
 
-            const snapshot = await roomManager.getRoomSnapshot(roomId);
-            socket.emit('room-joined', snapshot);
-            io.to(roomId).emit('room-updated', snapshot);
+            sessionManager.registerClient(userId, socket.id, { playerName, avatar, avatarColor, roomId: cleanRoomId });
+            socket.join(cleanRoomId);
 
-            const room = await roomManager.getRoom(roomId);
+            if (joinResult.isRejoin) {
+                const room = await roomManager.getRoom(cleanRoomId);
+                if (room && (room.gameState === 'PLAYING' || room.gameState === 'GAMEOVER')) {
+                    if (joinResult.oldUserId && String(joinResult.oldUserId) !== String(userId)) {
+                        await gameRouter.rebindPlayerUserId(cleanRoomId, joinResult.oldUserId, userId);
+                    }
+                    if (joinResult.oldSocketId) {
+                        gameRouter.updatePlayerSocket(cleanRoomId, joinResult.oldSocketId, socket.id);
+                    }
+                }
+            }
+
+            const snapshot = await roomManager.getRoomSnapshot(cleanRoomId);
+            socket.emit('room-joined', snapshot);
+            io.to(cleanRoomId).emit('room-updated', snapshot);
+
+            const room = await roomManager.getRoom(cleanRoomId);
             if (room && (room.gameState === 'PLAYING' || room.gameState === 'GAMEOVER')) {
-                const gameState = await gameRouter.getPublicGameState(roomId, userId);
+                const gameState = await gameRouter.getPublicGameState(cleanRoomId, userId);
                 if (gameState) {
+                    if (room.gameType === 'confession-roulette' && room.confessionTimeLeft !== undefined) {
+                        gameState.currentTimer = room.confessionTimeLeft;
+                    }
                     socket.emit('game-state-sync', {
                         gameState,
                         gameType: room.gameType,
+                        stateVersion: room.stateVersion || 1,
                         timestamp: Date.now()
                     });
                 }
             }
         });
 
-        socket.on('check-room', ({ roomId }) => {
-            const exists = !!(roomId && roomManager.rooms && roomManager.rooms.has(roomId));
-            socket.emit('check-room-result', { roomId, exists });
+        socket.on('check-room', async ({ roomId, userId: payloadUserId, playerName } = {}) => {
+            const cleanRoomId = String(roomId || '').trim().toUpperCase();
+            if (!cleanRoomId) {
+                socket.emit('check-room-result', { roomId: cleanRoomId, exists: false, canRejoin: false });
+                return;
+            }
+            const { exists: roomExists, canRejoin, room } = await roomManager.canPlayerRejoin(cleanRoomId, {
+                userId: socket.userId,
+                previousUserId: payloadUserId,
+                playerName,
+            });
+            // `exists` reflects whether this player can still enter/rejoin the room so stale
+            // "Active match in progress" banners auto-clear for players no longer in the match.
+            socket.emit('check-room-result', {
+                roomId: cleanRoomId,
+                exists: roomExists && canRejoin,
+                roomExists,
+                canRejoin,
+                gameState: room?.gameState || null,
+            });
         });
 
         socket.on('request-room-sync', async ({ roomId, userId: payloadUserId, playerName }, cb) => {

@@ -1,10 +1,12 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useState } from 'react';
 import { View, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Font from 'expo-font';
 import { useFonts } from 'expo-font';
+import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Outfit_400Regular, Outfit_700Bold } from '@expo-google-fonts/outfit';
 import { Righteous_400Regular } from '@expo-google-fonts/righteous';
 import { Orbitron_400Regular, Orbitron_700Bold } from '@expo-google-fonts/orbitron';
@@ -23,20 +25,51 @@ SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignored in web
 });
 
+const NATIVE_FONTS = {
+  Outfit: Outfit_400Regular,
+  OutfitBold: Outfit_700Bold,
+  Righteous: Righteous_400Regular,
+  Orbitron: Orbitron_400Regular,
+  OrbitronBold: Orbitron_700Bold,
+  ...Ionicons.font,
+  ...Feather.font,
+  ...MaterialCommunityIcons.font,
+};
+
+const ICON_FONT_ENTRIES = [
+  Ionicons.font,
+  Feather.font,
+  MaterialCommunityIcons.font,
+];
+
 const AppContent = () => {
   const { isLoading } = useTheme();
   const [fontsLoaded, fontError] = useFonts(
-    Platform.OS === 'web'
-      ? {}
-      : {
-          Outfit: Outfit_400Regular,
-          OutfitBold: Outfit_700Bold,
-          Righteous: Righteous_400Regular,
-          Orbitron: Orbitron_400Regular,
-          OrbitronBold: Orbitron_700Bold,
-        }
+    Platform.OS === 'web' ? {} : NATIVE_FONTS
   );
-  const fontsReady = Platform.OS === 'web' || fontsLoaded || Boolean(fontError);
+  const [retryDone, setRetryDone] = useState(Platform.OS === 'web');
+
+  // If the batched useFonts call hits a transient error (e.g. right after an OTA reload),
+  // retry loading each vector icon font independently so icons never stay blank.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (fontsLoaded) {
+      setRetryDone(true);
+      return;
+    }
+    if (!fontError) return;
+
+    let active = true;
+    (async () => {
+      await Promise.allSettled(
+        ICON_FONT_ENTRIES.map((fontMap) => Font.loadAsync(fontMap))
+      );
+      if (active) setRetryDone(true);
+    })();
+    return () => { active = false; };
+  }, [fontsLoaded, fontError]);
+
+  const fontsReady = Platform.OS === 'web' || fontsLoaded || (Boolean(fontError) && retryDone);
 
   const onLayoutRootView = useCallback(async () => {
     if (!isLoading && fontsReady) {

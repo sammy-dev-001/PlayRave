@@ -102,6 +102,7 @@ const LobbyScreen = ({ route, navigation }) => {
             const onPlayerKicked = ({ userId }) => {
                 const myUid = SocketService.userId;
                 if (userId && userId !== myUid) return;
+                SocketService.clearRoomData();
                 Alert.alert(
                     'Kicked from Lobby',
                     'You have been removed from this lobby by the host.',
@@ -233,6 +234,7 @@ const LobbyScreen = ({ route, navigation }) => {
 
     const handleLeaveLobby = () => {
         SocketService.emit('leave-room', { roomId: room.id });
+        SocketService.clearRoomData();
         navigation.navigate('Home');
     };
 

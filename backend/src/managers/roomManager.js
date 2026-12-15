@@ -101,40 +101,107 @@ class RoomManager {
         return room;
     }
 
-    async joinRoom(roomId, userId, socketId, playerName, avatar, avatarColor) {
-        let room = this.rooms.get(roomId);
+    _findExistingPlayer(room, { userId, previousUserId, playerName, isRejoin = false, isSocketActive = null } = {}) {
+        if (!room || !Array.isArray(room.players)) return null;
+
+        if (userId != null) {
+            const byUser = room.players.find(p => p.userId != null && String(p.userId) === String(userId));
+            if (byUser) return byUser;
+        }
+
+        if (previousUserId != null) {
+            const byPrevUser = room.players.find(p => p.userId != null && String(p.userId) === String(previousUserId));
+            if (byPrevUser) return byPrevUser;
+        }
+
+        const normalizedName = playerName ? String(playerName).trim().toLowerCase() : '';
+        if (normalizedName) {
+            // 1. Prefer an away player with the same name
+            const awayByName = room.players.find(
+                p => p.isAway && p.name && String(p.name).trim().toLowerCase() === normalizedName
+            );
+            if (awayByName) return awayByName;
+
+            // 2. During an active game (non-LOBBY), a returning player may tap Resume or reload
+            //    before Socket.IO's disconnect timeout marks them isAway. Allow re-binding by exact
+            //    name when explicitly rejoining or when their previous socket is no longer connected.
+            if (room.gameState !== 'LOBBY') {
+                const activeMatch = room.players.find(p => {
+                    if (!p.name || String(p.name).trim().toLowerCase() !== normalizedName) return false;
+                    if (isRejoin) return true;
+                    if (typeof isSocketActive === 'function' && !isSocketActive(p.socketId)) return true;
+                    return false;
+                });
+                if (activeMatch) return activeMatch;
+            }
+        }
+
+        return null;
+    }
+
+    async canPlayerRejoin(roomId, { userId, previousUserId, playerName } = {}) {
+        const cleanRoomId = String(roomId || '').trim().toUpperCase();
+        if (!cleanRoomId) return { exists: false, canRejoin: false, room: null };
+        const room = await this.getRoom(cleanRoomId);
+        if (!room) return { exists: false, canRejoin: false, room: null };
+
+        if (room.gameState === 'LOBBY') {
+            return { exists: true, canRejoin: true, room };
+        }
+
+        const match = this._findExistingPlayer(room, {
+            userId,
+            previousUserId,
+            playerName,
+            isRejoin: true,
+        });
+        return { exists: true, canRejoin: Boolean(match), room };
+    }
+
+    async joinRoom(roomId, userId, socketId, playerName, avatar, avatarColor, options = {}) {
+        const cleanRoomId = String(roomId || '').trim().toUpperCase();
+        let room = this.rooms.get(cleanRoomId);
 
         if (!room) {
             // Attempt to restore from DB
             const roomsCollection = await this._getCollection();
-            const dbRoom = await roomsCollection.findOne({ id: roomId });
-            if (dbRoom) {
-                console.log(`[RoomManager] Restored room ${roomId} from MongoDB`);
-                room = dbRoom;
-                this.rooms.set(roomId, room);
+            if (roomsCollection) {
+                const dbRoom = await roomsCollection.findOne({ id: cleanRoomId });
+                if (dbRoom) {
+                    console.log(`[RoomManager] Restored room ${cleanRoomId} from MongoDB`);
+                    room = dbRoom;
+                    this.rooms.set(cleanRoomId, room);
+                }
             }
         }
 
         if (!room) return { error: 'Room not found' };
 
-        let existing = room.players.find(p => p.userId === userId);
-        // Fallback: If not found by userId, match an away player by name
-        if (!existing && playerName) {
-            existing = room.players.find(p => p.isAway && p.name && p.name.trim().toLowerCase() === playerName.trim().toLowerCase());
-            if (existing) {
-                console.log(`[RoomManager] Re-binding joining player ${existing.name} by name matching (old userId: ${existing.userId} -> new: ${userId})`);
-                existing.userId = userId;
-            }
-        }
+        const existing = this._findExistingPlayer(room, {
+            userId,
+            previousUserId: options.previousUserId,
+            playerName,
+            isRejoin: Boolean(options.isRejoin),
+            isSocketActive: options.isSocketActive,
+        });
 
         if (existing) {
             const oldSocketId = existing.socketId;
+            const oldUserId = existing.userId;
+            if (oldUserId !== userId) {
+                console.log(`[RoomManager] Re-binding joining player ${existing.name} (old userId: ${oldUserId} -> new: ${userId})`);
+                existing.userId = userId;
+                if (existing.isHost) {
+                    room.hostUserId = userId;
+                }
+            }
             existing.socketId = socketId;
             existing.isAway = false;
             if (playerName) existing.name = playerName;
             if (avatar) existing.avatar = avatar;
             if (avatarColor) existing.avatarColor = avatarColor;
-            return { room, isRejoin: true, oldSocketId };
+            this._saveToDb(room);
+            return { room, isRejoin: true, oldSocketId, oldUserId };
         }
 
         if (room.gameState !== 'LOBBY') {
@@ -148,7 +215,7 @@ class RoomManager {
         });
 
         this._saveToDb(room);
-        return { room, isRejoin: false, oldSocketId: null };
+        return { room, isRejoin: false, oldSocketId: null, oldUserId: null };
     }
 
     removePlayer(userId) {
@@ -226,13 +293,17 @@ class RoomManager {
     // ── Lookups ─────────────────────────────────────────────────────────
 
     async getRoom(roomId) {
-        let room = this.rooms.get(roomId);
+        const cleanRoomId = String(roomId || '').trim().toUpperCase();
+        if (!cleanRoomId) return null;
+        let room = this.rooms.get(cleanRoomId);
         if (!room) {
             const roomsCollection = await this._getCollection();
-            const dbRoom = await roomsCollection.findOne({ id: roomId });
-            if (dbRoom) {
-                room = dbRoom;
-                this.rooms.set(roomId, room);
+            if (roomsCollection) {
+                const dbRoom = await roomsCollection.findOne({ id: cleanRoomId });
+                if (dbRoom) {
+                    room = dbRoom;
+                    this.rooms.set(cleanRoomId, room);
+                }
             }
         }
         return room || null;

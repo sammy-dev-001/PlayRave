@@ -43,8 +43,13 @@ const SESSION_MAX_AGE_MS = 30 * 60 * 1000;
  * @param {string} roomId
  * @returns {Promise<boolean>}
  */
-function checkRoomExists(roomId) {
+function checkRoomExists(roomId, { userId = null, playerName = null } = {}) {
+    const cleanRoomId = String(roomId || '').trim().toUpperCase();
     return new Promise((resolve) => {
+        if (!cleanRoomId) {
+            resolve(false);
+            return;
+        }
         if (!SocketService.isConnected()) {
             // No socket yet — show modal optimistically.
             // JoinScreen will handle "Room not found" gracefully if needed.
@@ -54,15 +59,15 @@ function checkRoomExists(roomId) {
 
         let settled = false;
 
-        const onResult = ({ roomId: returnedId, exists }) => {
+        const onResult = ({ roomId: returnedId, exists, canRejoin }) => {
             // Only accept the response meant for this specific room query.
-            if (returnedId !== roomId) return;
+            if (String(returnedId || '').trim().toUpperCase() !== cleanRoomId) return;
             if (settled) return;
             settled = true;
             clearTimeout(timeoutId);
             // Remove listener on success path — matches timeout branch cleanup.
             SocketService.off('check-room-result', onResult);
-            resolve(!!exists);
+            resolve(canRejoin !== undefined ? Boolean(exists && canRejoin) : Boolean(exists));
         };
 
         // Timeout: if server doesn't respond in 3s, fail-safe to true to avoid wiping valid session during reconnect.
@@ -74,7 +79,11 @@ function checkRoomExists(roomId) {
         }, 3000);
 
         SocketService.on('check-room-result', onResult);
-        SocketService.emit('check-room', { roomId });
+        SocketService.emit('check-room', {
+            roomId: cleanRoomId,
+            userId,
+            playerName,
+        });
     });
 }
 
@@ -250,7 +259,10 @@ const HomeScreen = ({ navigation }) => {
                         return;
                     }
 
-                    const roomStillExists = await checkRoomExists(session.roomId);
+                    const roomStillExists = await checkRoomExists(session.roomId, {
+                        userId: session.userId || SocketService.userId,
+                        playerName: session.playerName,
+                    });
                     if (!roomStillExists) {
                         await AsyncStorage.removeItem(STORAGE_KEYS.LAST_SESSION);
                         if (isActive) setRejoinSession(null);
@@ -278,6 +290,7 @@ const HomeScreen = ({ navigation }) => {
         navigation.navigate('Join', {
             playerName: rejoinSession.playerName || name,
             roomCode: rejoinSession.roomId,
+            previousUserId: rejoinSession.userId || null,
             avatar: rejoinSession.avatar || selectedAvatar,
             avatarColor: rejoinSession.avatarColor || selectedColor,
             isRejoining: true,

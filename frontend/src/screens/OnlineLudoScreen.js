@@ -4,6 +4,7 @@ import {
     StyleSheet,
     TouchableOpacity,
     Animated,
+    Easing,
     Modal,
     StatusBar,
     Text,
@@ -15,7 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../components/NeonText';
 import NeonButton from '../components/NeonButton';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import HapticService from '../services/HapticService';
 import SoundService from '../services/SoundService';
 import SocketService from '../services/socket';
@@ -87,8 +88,53 @@ const TOKEN_OFFSETS = [
     { r: 3.5, c: 1.5 }, { r: 3.5, c: 3.5 },
 ];
 
+const DIE_DOTS = {
+    1: [[50, 50]],
+    2: [[25, 25], [75, 75]],
+    3: [[25, 25], [50, 50], [75, 75]],
+    4: [[25, 25], [25, 75], [75, 25], [75, 75]],
+    5: [[25, 25], [25, 75], [50, 50], [75, 25], [75, 75]],
+    6: [[25, 25], [25, 75], [50, 25], [50, 75], [75, 25], [75, 75]],
+};
+
+const OnlineDie = ({ value, size, color }) => (
+    <View style={{
+        width: size,
+        height: size,
+        borderRadius: 12,
+        backgroundColor: '#0a0a1a',
+        borderWidth: 2,
+        borderColor: color,
+        shadowColor: color,
+        shadowOpacity: 0.75,
+        shadowRadius: 12,
+        elevation: 10,
+        position: 'relative',
+    }}>
+        {(DIE_DOTS[value] || DIE_DOTS[1]).map(([top, left], i) => (
+            <View
+                key={i}
+                style={{
+                    position: 'absolute',
+                    width: size * 0.17,
+                    height: size * 0.17,
+                    borderRadius: 50,
+                    backgroundColor: color,
+                    top: `${top}%`,
+                    left: `${left}%`,
+                    transform: [{ translateX: -size * 0.085 }, { translateY: -size * 0.085 }],
+                    shadowColor: color,
+                    shadowOpacity: 1,
+                    shadowRadius: 5,
+                    elevation: 6,
+                }}
+            />
+        ))}
+    </View>
+);
+
 const OnlineLudoScreen = ({ route, navigation }) => {
-    const { COLORS } = useTheme();
+    const { COLORS, reduceMotion } = useThemeVisuals();
     const insets = useSafeAreaInsets();
     const { width: SW, height: SH } = useWindowDimensions();
 
@@ -100,6 +146,8 @@ const OnlineLudoScreen = ({ route, navigation }) => {
     }, [SW, SH, insets.top, insets.bottom, insets.left, insets.right]);
 
     const CELL = useMemo(() => Math.floor(BOARD_PX / GRID), [BOARD_PX]);
+    const BOARD_SIZE = CELL * GRID;
+    const DIE_SIZE = 48;
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
 
     const { room, playerName, isHost, gameState: initialGameState } = route.params;
@@ -138,10 +186,168 @@ const OnlineLudoScreen = ({ route, navigation }) => {
 
     // Animations
     const pulseAnim = useRef(new Animated.Value(1)).current;
+    const gameStateRef = useRef(gameState);
+    useEffect(() => { gameStateRef.current = gameState; }, [gameState]);
+
+    const dieAnim = useRef({
+        x: new Animated.Value(0),
+        y: new Animated.Value(0),
+        scale: new Animated.Value(1),
+        rot: new Animated.Value(0),
+    }).current;
+    const activeRollAnimRef = useRef(null);
+    const shuffleIntervalRef = useRef(null);
+    const rollTimersRef = useRef([]);
+    const [rollingColor, setRollingColor] = useState(PLAYER_COLORS[0]);
+
+    const clearRollEffects = useCallback(() => {
+        rollTimersRef.current.forEach(clearTimeout);
+        rollTimersRef.current = [];
+        if (shuffleIntervalRef.current) {
+            clearInterval(shuffleIntervalRef.current);
+            shuffleIntervalRef.current = null;
+        }
+        if (activeRollAnimRef.current) {
+            activeRollAnimRef.current.stop();
+            activeRollAnimRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => () => clearRollEffects(), [clearRollEffects]);
+
+    // 4-stage tabletop roll-out animation: launches from rolling player's house/bottom edge onto the board center,
+    // bounces twice with spin & face tumble, holds briefly on the server's final value, and glides back to the dock.
+    const playOnlineDiceRollOut = useCallback((finalValue, rollerColorIdx, isLocalRoller, onDone) => {
+        clearRollEffects();
+        const dieColor = PLAYER_COLORS[rollerColorIdx ?? 0] || PLAYER_COLORS[0];
+        setRollingColor(dieColor);
+        setIsRolling(true);
+
+        if (reduceMotion) {
+            setDiceDisplay(finalValue);
+            const t = setTimeout(() => {
+                setIsRolling(false);
+                onDone?.();
+            }, 160);
+            rollTimersRef.current.push(t);
+            return;
+        }
+
+        const centerX = BOARD_SIZE / 2;
+        const centerY = BOARD_SIZE / 2;
+        let startX = centerX;
+        let startY = BOARD_SIZE + 34;
+        if (!isLocalRoller && rollerColorIdx !== undefined && rollerColorIdx !== null) {
+            const isTop = rollerColorIdx === 1 || rollerColorIdx === 2;
+            const isLeft = rollerColorIdx === 0 || rollerColorIdx === 1;
+            startX = isLeft ? BOARD_SIZE * 0.2 : BOARD_SIZE * 0.8;
+            startY = isTop ? -22 : BOARD_SIZE + 22;
+        }
+
+        const endX = centerX + (Math.random() - 0.5) * 28;
+        const endY = centerY + (Math.random() - 0.5) * 24;
+        const dx = endX - startX;
+        const dy = endY - startY;
+        const hit1X = startX + dx * 0.84;
+        const hit1Y = startY + dy * 0.84;
+        const hit2X = startX + dx * 0.96;
+        const hit2Y = startY + dy * 0.96;
+
+        const spinDir = Math.random() > 0.5 ? 1 : -1;
+        const fullTurns = spinDir * 720;
+        const restTilt = (Math.random() - 0.5) * 26;
+
+        const tossMs = 300;
+        const bounce1Ms = 150;
+        const bounce2Ms = 130;
+        const holdMs = 340;
+        const returnMs = 280;
+
+        dieAnim.x.setValue(startX);
+        dieAnim.y.setValue(startY);
+        dieAnim.scale.setValue(1);
+        dieAnim.rot.setValue(0);
+
+        shuffleIntervalRef.current = setInterval(() => {
+            setDiceDisplay(Math.floor(Math.random() * 6) + 1);
+        }, 55);
+
+        const t1 = setTimeout(() => {
+            if (isLocalRoller) HapticService.impact('medium');
+        }, tossMs);
+        const t2 = setTimeout(() => {
+            if (shuffleIntervalRef.current) {
+                clearInterval(shuffleIntervalRef.current);
+                shuffleIntervalRef.current = null;
+            }
+            setDiceDisplay(finalValue);
+            if (isLocalRoller) HapticService.impact('light');
+        }, tossMs + bounce1Ms * 0.65);
+        const t3 = setTimeout(() => {
+            if (isLocalRoller) HapticService.notification('success');
+        }, tossMs + bounce1Ms + bounce2Ms);
+        rollTimersRef.current.push(t1, t2, t3);
+
+        const seq = Animated.sequence([
+            // 1) Launch arc onto board
+            Animated.parallel([
+                Animated.timing(dieAnim.x, { toValue: hit1X, duration: tossMs, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.timing(dieAnim.y, { toValue: hit1Y, duration: tossMs, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.sequence([
+                    Animated.timing(dieAnim.scale, { toValue: 1.42, duration: Math.round(tossMs * 0.5), easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                    Animated.timing(dieAnim.scale, { toValue: 0.92, duration: Math.round(tossMs * 0.5), easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                ]),
+                Animated.timing(dieAnim.rot, { toValue: fullTurns * 0.78, duration: tossMs, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+            ]),
+            // 2) Bounce 1 + skid
+            Animated.parallel([
+                Animated.timing(dieAnim.x, { toValue: hit2X, duration: bounce1Ms, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.timing(dieAnim.y, { toValue: hit2Y, duration: bounce1Ms, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.sequence([
+                    Animated.timing(dieAnim.scale, { toValue: 1.18, duration: Math.round(bounce1Ms * 0.45), easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                    Animated.timing(dieAnim.scale, { toValue: 0.96, duration: Math.round(bounce1Ms * 0.55), easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                ]),
+                Animated.timing(dieAnim.rot, { toValue: fullTurns * 0.95 + restTilt * 0.5, duration: bounce1Ms, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+            ]),
+            // 3) Bounce 2 + settle
+            Animated.parallel([
+                Animated.timing(dieAnim.x, { toValue: endX, duration: bounce2Ms, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.timing(dieAnim.y, { toValue: endY, duration: bounce2Ms, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.sequence([
+                    Animated.timing(dieAnim.scale, { toValue: 1.08, duration: Math.round(bounce2Ms * 0.45), easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                    Animated.timing(dieAnim.scale, { toValue: 1.04, duration: Math.round(bounce2Ms * 0.55), easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+                ]),
+                Animated.timing(dieAnim.rot, { toValue: fullTurns + restTilt, duration: bounce2Ms, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+            ]),
+            // 4) Readable hold on board
+            Animated.delay(holdMs),
+            // 5) Glide back to dock, straightening to nearest upright 360°
+            Animated.parallel([
+                Animated.timing(dieAnim.x, { toValue: startX, duration: returnMs, easing: Easing.inOut(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.timing(dieAnim.y, { toValue: startY, duration: returnMs, easing: Easing.inOut(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.timing(dieAnim.scale, { toValue: 1, duration: returnMs, easing: Easing.inOut(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+                Animated.timing(dieAnim.rot, { toValue: fullTurns, duration: returnMs, easing: Easing.inOut(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
+            ]),
+        ]);
+
+        activeRollAnimRef.current = seq;
+        seq.start(({ finished }) => {
+            if (shuffleIntervalRef.current) {
+                clearInterval(shuffleIntervalRef.current);
+                shuffleIntervalRef.current = null;
+            }
+            activeRollAnimRef.current = null;
+            if (!finished) return;
+            setDiceDisplay(finalValue);
+            setIsRolling(false);
+            onDone?.();
+        });
+    }, [BOARD_SIZE, clearRollEffects, dieAnim, reduceMotion]);
+
     const isMyTurn = gameState?.currentTurnUserId === myUserId;
     const isMovingPhase = gameState?.phase === 'moving';
     const isRollingPhase = gameState?.phase === 'rolling';
-    const hasMovableToken = isMyTurn && isMovingPhase && (gameState?.movableTokens?.length || 0) > 0;
+    const hasMovableToken = isMyTurn && isMovingPhase && !isRolling && (gameState?.movableTokens?.length || 0) > 0;
 
     // Pulsing animation for movable tokens (runs only when user has movable tokens)
     useEffect(() => {
@@ -163,6 +369,27 @@ const OnlineLudoScreen = ({ route, navigation }) => {
     // Socket Listeners
     useEffect(() => {
         const onStateUpdate = ({ gameState: updatedState, diceValue, message, lastMove }) => {
+            const isDiceRollEvent = Boolean(diceValue && !lastMove);
+
+            if (isDiceRollEvent && updatedState) {
+                // If no legal moves existed, server already advanced currentTurnUserId — use previous turn holder as roller
+                const rollerUserId = updatedState.phase === 'rolling' && gameStateRef.current?.currentTurnUserId
+                    ? gameStateRef.current.currentTurnUserId
+                    : updatedState.currentTurnUserId;
+                const roller = updatedState.players?.find(p => p.userId === rollerUserId)
+                    || updatedState.players?.[updatedState.currentTurnIndex];
+                const rollerColorIdx = roller?.colorIdx ?? 0;
+                const isLocalRoller = roller?.userId === myUserId;
+
+                SoundService.play('dice');
+                setIsLoadingState(false);
+                playOnlineDiceRollOut(diceValue, rollerColorIdx, isLocalRoller, () => {
+                    setGameState(updatedState);
+                    if (message) setStatusMessage(message);
+                });
+                return;
+            }
+
             if (updatedState) {
                 setGameState(updatedState);
                 setIsLoadingState(false);
@@ -224,7 +451,7 @@ const OnlineLudoScreen = ({ route, navigation }) => {
             SocketService.off('ludo-game-over', onGameOver);
             SocketService.off('game-state-sync', onGameStateSync);
         };
-    }, [room?.id, initialGameState]);
+    }, [room?.id, initialGameState, myUserId, playOnlineDiceRollOut]);
 
     // ── Retry polling: re-request game state every 2 s until received ──
     useEffect(() => {
@@ -245,17 +472,12 @@ const OnlineLudoScreen = ({ route, navigation }) => {
         HapticService.trigger('impactMedium');
         SoundService.play('dice');
 
-        // Rapid visual dice roll flicker
-        let flickers = 0;
-        const interval = setInterval(() => {
-            setDiceDisplay(Math.floor(Math.random() * 6) + 1);
-            flickers += 1;
-            if (flickers >= 8) {
-                clearInterval(interval);
-                SocketService.sendGameAction(room.id, 'ludo-roll-dice', { roomId: room.id })
-                    .catch((err) => console.warn('[OnlineLudo] sendGameAction ludo-roll-dice error:', err));
-            }
-        }, 60);
+        // Send immediately to server; authoritative ludo-state-update triggers the tabletop roll-out on all clients
+        SocketService.sendGameAction(room.id, 'ludo-roll-dice', { roomId: room.id })
+            .catch((err) => {
+                console.warn('[OnlineLudo] sendGameAction ludo-roll-dice error:', err);
+                setIsRolling(false);
+            });
     };
 
     // ── Move Token Action ──
@@ -571,26 +793,58 @@ const OnlineLudoScreen = ({ route, navigation }) => {
                 </NeonText>
             </View>
 
-            {/* 15x15 LUDO BOARD */}
+            {/* 15x15 LUDO BOARD + ROLL-OUT DICE OVERLAY */}
             <View style={styles.boardContainer}>
-                <View style={[styles.boardWrapper, { width: CELL * GRID, height: CELL * GRID }]}>
-                    {/* 4 Corner Yards */}
-                    {renderYard(0, 9, 0)} {/* P0 Pink: Bottom-Left */}
-                    {renderYard(1, 0, 0)} {/* P1 Cyan: Top-Left */}
-                    {renderYard(2, 0, 9)} {/* P2 Yellow: Top-Right */}
-                    {renderYard(3, 9, 9)} {/* P3 Green: Bottom-Right */}
+                <View style={{ width: BOARD_SIZE, height: BOARD_SIZE, position: 'relative' }}>
+                    <View style={[styles.boardWrapper, { width: BOARD_SIZE, height: BOARD_SIZE }]}>
+                        {/* 4 Corner Yards */}
+                        {renderYard(0, 9, 0)} {/* P0 Pink: Bottom-Left */}
+                        {renderYard(1, 0, 0)} {/* P1 Cyan: Top-Left */}
+                        {renderYard(2, 0, 9)} {/* P2 Yellow: Top-Right */}
+                        {renderYard(3, 9, 9)} {/* P3 Green: Bottom-Right */}
 
-                    {/* Center Area */}
-                    {renderCenter()}
+                        {/* Center Area */}
+                        {renderCenter()}
 
-                    {/* Grid Cells */}
-                    <View style={styles.gridOverlay} pointerEvents="box-none">
-                        {Array.from({ length: GRID }, (_, r) => (
-                            <View key={r} style={{ flexDirection: 'row', height: CELL }} pointerEvents="box-none">
-                                {Array.from({ length: GRID }, (_, c) => renderCell(r, c))}
-                            </View>
-                        ))}
+                        {/* Grid Cells */}
+                        <View style={styles.gridOverlay} pointerEvents="box-none">
+                            {Array.from({ length: GRID }, (_, r) => (
+                                <View key={r} style={{ flexDirection: 'row', height: CELL }} pointerEvents="box-none">
+                                    {Array.from({ length: GRID }, (_, c) => renderCell(r, c))}
+                                </View>
+                            ))}
+                        </View>
                     </View>
+
+                    {/* Tabletop Roll-Out Die Overlay (visible to all players in the online match) */}
+                    {isRolling && !reduceMotion && (
+                        <View style={styles.rollingOverlay} pointerEvents="none">
+                            <Animated.View
+                                style={[
+                                    styles.flyingDieWrap,
+                                    {
+                                        width: DIE_SIZE,
+                                        height: DIE_SIZE,
+                                        left: -DIE_SIZE / 2,
+                                        top: -DIE_SIZE / 2,
+                                        transform: [
+                                            { translateX: dieAnim.x },
+                                            { translateY: dieAnim.y },
+                                            { scale: dieAnim.scale },
+                                            {
+                                                rotate: dieAnim.rot.interpolate({
+                                                    inputRange: [-1080, 1080],
+                                                    outputRange: ['-1080deg', '1080deg'],
+                                                }),
+                                            },
+                                        ],
+                                    },
+                                ]}
+                            >
+                                <OnlineDie value={diceDisplay} size={DIE_SIZE} color={rollingColor} />
+                            </Animated.View>
+                        </View>
+                    )}
                 </View>
             </View>
 
@@ -606,16 +860,25 @@ const OnlineLudoScreen = ({ route, navigation }) => {
                     disabled={!isMyTurn || !isRollingPhase || isRolling}
                     activeOpacity={0.8}
                 >
-                    <Animated.View style={[styles.diceBox, isRolling && { transform: [{ rotate: '15deg' }] }]}>
-                        <NeonText style={styles.diceNumberText}>{diceDisplay}</NeonText>
-                    </Animated.View>
+                    <View style={[isRolling && !reduceMotion && { opacity: 0 }]}>
+                        <OnlineDie
+                            value={diceDisplay}
+                            size={DIE_SIZE}
+                            color={
+                                gameState?.players?.find(p => p.userId === gameState?.currentTurnUserId)?.color
+                                || COLORS.neonCyan
+                            }
+                        />
+                    </View>
                     <View style={styles.diceLabelContainer}>
                         <NeonText style={styles.diceActionPrompt}>
-                            {!isMyTurn
-                                ? `Waiting for ${gameState?.players?.[gameState?.currentTurnIndex]?.name || 'player'}...`
-                                : isRollingPhase
-                                    ? 'TAP TO ROLL DICE! 🎲'
-                                    : 'SELECT A MOVING TOKEN! ☝️'}
+                            {isRolling
+                                ? 'ROLLING DICE…'
+                                : !isMyTurn
+                                    ? `Waiting for ${gameState?.players?.[gameState?.currentTurnIndex]?.name || 'player'}...`
+                                    : isRollingPhase
+                                        ? 'TAP TO ROLL DICE!'
+                                        : 'SELECT A MOVING TOKEN!'}
                         </NeonText>
                     </View>
                 </TouchableOpacity>
@@ -780,6 +1043,16 @@ const getStyles = (COLORS) => StyleSheet.create({
         shadowOpacity: 0.28,
         shadowRadius: 16,
         elevation: 12
+    },
+    rollingOverlay: {
+        ...StyleSheet.absoluteFillObject,
+        zIndex: 100,
+        elevation: 30,
+    },
+    flyingDieWrap: {
+        position: 'absolute',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
     gridOverlay: {
         position: 'absolute',
