@@ -41,7 +41,6 @@ const WHEEL_COLORS = [
     '#9333EA', // Purple
 ];
 
-const DEFAULT_NAMES = ['Alex', 'Sam', 'Jordan', 'Taylor'];
 const DEFAULT_WEB_ORIGIN = 'https://play-rave.vercel.app';
 const MAX_NAMES = 40;
 
@@ -70,14 +69,57 @@ const WheelSvg = React.memo(({ names, size }) => {
     const cx = 100;
     const cy = 100;
     const outerR = 96;
-    const count = Math.max(1, names.length);
+    const count = names.length;
+
+    if (count === 0) {
+        return (
+            <Svg width={size} height={size} viewBox="0 0 200 200">
+                <Circle cx={cx} cy={cy} r={outerR} fill="rgba(15, 23, 42, 0.72)" />
+                {[0, 60, 120, 180, 240, 300].map((deg) => {
+                    const edge = polarToCartesian(cx, cy, outerR, deg);
+                    return (
+                        <Path
+                            key={deg}
+                            d={`M ${cx} ${cy} L ${edge.x.toFixed(2)} ${edge.y.toFixed(2)}`}
+                            stroke="rgba(255,255,255,0.14)"
+                            strokeWidth={1.1}
+                            strokeDasharray="4,4"
+                        />
+                    );
+                })}
+                <Circle
+                    cx={cx}
+                    cy={cy}
+                    r={outerR - 0.5}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.32)"
+                    strokeWidth={1.5}
+                />
+            </Svg>
+        );
+    }
+
     const sliceDeg = 360 / count;
     const fontSize = count > 12 ? 7 : count > 8 ? 8.5 : count > 5 ? 10 : 11.5;
 
     return (
         <Svg width={size} height={size} viewBox="0 0 200 200">
             {count === 1 ? (
-                <Circle cx={cx} cy={cy} r={outerR} fill={WHEEL_COLORS[0]} />
+                <G>
+                    <Circle cx={cx} cy={cy} r={outerR} fill={WHEEL_COLORS[0]} />
+                    <SvgText
+                        x={cx}
+                        y={56}
+                        fill="#FFFFFF"
+                        fontFamily={Platform.OS === 'web' ? 'Outfit, system-ui, -apple-system, sans-serif' : 'Outfit'}
+                        fontSize={13}
+                        fontWeight="700"
+                        textAnchor="middle"
+                        alignmentBaseline="central"
+                    >
+                        {truncateLabel(names[0], 1)}
+                    </SvgText>
+                </G>
             ) : (
                 names.map((name, i) => {
                     const startDeg = i * sliceDeg;
@@ -149,7 +191,7 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
     const [isJoining, setIsJoining] = useState(false);
 
     const [socketOnline, setSocketOnline] = useState(SocketService.isConnected());
-    const [names, setNames] = useState(DEFAULT_NAMES);
+    const [names, setNames] = useState([]);
     const [newName, setNewName] = useState('');
     const [isSpinning, setIsSpinning] = useState(false);
     const [winner, setWinner] = useState(null); // { name, index, color }
@@ -290,6 +332,8 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
         [clearTickTimers, reduceMotion, spinAnim, tickerAnim]
     );
 
+    const hasEnoughToCreate = names.length >= 2;
+
     // Server sync lifecycle
     useEffect(() => {
         if (!visible) return undefined;
@@ -362,7 +406,9 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
         if (socketOnline) {
             if (activeTab === 'host') {
                 if (!hostCodeRef.current) {
-                    SocketService.emit('wheel:create', { names: namesRef.current });
+                    if (namesRef.current.length >= 2) {
+                        SocketService.emit('wheel:create', { names: namesRef.current });
+                    }
                 } else {
                     SocketService.emit('wheel:join', { roomId: hostCodeRef.current });
                 }
@@ -378,7 +424,7 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
             SocketService.off('wheel:spun', onSpun);
             SocketService.off('wheel:error', onError);
         };
-    }, [visible, socketOnline, activeTab, runSpinAnimation, isSpinning]);
+    }, [visible, socketOnline, activeTab, hasEnoughToCreate, runSpinAnimation, isSpinning]);
 
     const pushNames = useCallback(
         (next) => {
@@ -409,9 +455,16 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
     };
 
     const handleRemoveAt = (idx) => {
-        if (!isHosting || isSpinning || names.length <= 2) return;
+        if (!isHosting || isSpinning) return;
         const next = names.filter((_, i) => i !== idx);
         pushNames(next);
+        SoundService.playButtonClick();
+        HapticService.buttonTap();
+    };
+
+    const handleClearAll = () => {
+        if (!isHosting || isSpinning || names.length === 0) return;
+        pushNames([]);
         SoundService.playButtonClick();
         HapticService.buttonTap();
     };
@@ -429,7 +482,7 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
     };
 
     const handleRemoveWinner = () => {
-        if (!isHosting || !winner || names.length <= 2) return;
+        if (!isHosting || !winner || names.length <= 1) return;
         const next = names.filter((_, i) => i !== winner.index);
         pushNames(next);
         SoundService.playButtonClick();
@@ -658,11 +711,13 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
                                                 ? isHosting
                                                     ? 'LIVE ROOM'
                                                     : 'WATCHING'
-                                                : 'LOCAL MODE'}
+                                                : isHosting && names.length < 2
+                                                    ? 'ADD 2+ TO GO LIVE'
+                                                    : 'LOCAL MODE'}
                                         </NeonText>
                                     </View>
                                     <NeonText size={18} weight="bold" color={COLORS.neonCyan} style={styles.codeText}>
-                                        {activeCode || (socketOnline ? '····' : 'OFFLINE')}
+                                        {activeCode || (isHosting && names.length < 2 ? 'DRAFT' : socketOnline ? '····' : 'OFFLINE')}
                                     </NeonText>
                                 </View>
 
@@ -754,7 +809,7 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
                                     >
                                         <View style={styles.innerHub}>
                                             <NeonText size={11} weight="bold" color={COLORS.onAccent}>
-                                                {isSpinning ? '···' : isHosting ? 'SPIN' : 'LIVE'}
+                                                {isSpinning ? '···' : !isHosting ? 'LIVE' : names.length < 2 ? '2+' : 'SPIN'}
                                             </NeonText>
                                         </View>
                                     </TouchableOpacity>
@@ -781,7 +836,7 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
                                             {winner.name}
                                         </NeonText>
                                     </View>
-                                    {isHosting && names.length > 2 && (
+                                    {isHosting && names.length > 1 && (
                                         <TouchableOpacity
                                             style={styles.removeWinnerBtn}
                                             onPress={handleRemoveWinner}
@@ -831,45 +886,70 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
                                     ON THE WHEEL ({names.length})
                                 </NeonText>
                                 {isHosting && (
-                                    <TouchableOpacity
-                                        style={styles.shuffleBtn}
-                                        onPress={handleShuffle}
-                                        disabled={isSpinning || names.length < 2}
-                                        activeOpacity={0.75}
-                                    >
-                                        <Ionicons name="shuffle-outline" size={13} color={COLORS.neonCyan} />
-                                        <NeonText size={10} weight="bold" color={COLORS.neonCyan}>
-                                            SHUFFLE
-                                        </NeonText>
-                                    </TouchableOpacity>
+                                    <View style={styles.rosterActions}>
+                                        {names.length >= 2 && (
+                                            <TouchableOpacity
+                                                style={styles.shuffleBtn}
+                                                onPress={handleShuffle}
+                                                disabled={isSpinning}
+                                                activeOpacity={0.75}
+                                            >
+                                                <Ionicons name="shuffle-outline" size={13} color={COLORS.neonCyan} />
+                                                <NeonText size={10} weight="bold" color={COLORS.neonCyan}>
+                                                    SHUFFLE
+                                                </NeonText>
+                                            </TouchableOpacity>
+                                        )}
+                                        {names.length > 0 && (
+                                            <TouchableOpacity
+                                                style={styles.shuffleBtn}
+                                                onPress={handleClearAll}
+                                                disabled={isSpinning}
+                                                activeOpacity={0.75}
+                                            >
+                                                <Ionicons name="trash-outline" size={13} color={COLORS.textMuted} />
+                                                <NeonText size={10} weight="bold" color={COLORS.textMuted}>
+                                                    CLEAR
+                                                </NeonText>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
                                 )}
                             </View>
 
-                            <View style={styles.rosterWrap}>
-                                {names.map((name, idx) => {
-                                    const chipColor = WHEEL_COLORS[idx % WHEEL_COLORS.length];
-                                    return (
-                                        <View
-                                            key={`${idx}-${name}`}
-                                            style={[styles.playerTag, { borderColor: `${chipColor}66` }]}
-                                        >
-                                            <View style={[styles.colorDot, { backgroundColor: chipColor }]} />
-                                            <NeonText size={12} color={COLORS.white} numberOfLines={1} style={styles.tagText}>
-                                                {name}
-                                            </NeonText>
-                                            {isHosting && names.length > 2 && !isSpinning && (
-                                                <TouchableOpacity
-                                                    onPress={() => handleRemoveAt(idx)}
-                                                    style={styles.removeTagBtn}
-                                                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                                                >
-                                                    <Ionicons name="close" size={12} color={COLORS.textMuted} />
-                                                </TouchableOpacity>
-                                            )}
-                                        </View>
-                                    );
-                                })}
-                            </View>
+                            {names.length === 0 ? (
+                                <View style={styles.emptyRosterBox}>
+                                    <NeonText size={12} color={COLORS.textMuted} style={{ textAlign: 'center' }}>
+                                        No entries yet. Add names above (or comma-separated: Maya, Tobi, Sam) to build your wheel.
+                                    </NeonText>
+                                </View>
+                            ) : (
+                                <View style={styles.rosterWrap}>
+                                    {names.map((name, idx) => {
+                                        const chipColor = WHEEL_COLORS[idx % WHEEL_COLORS.length];
+                                        return (
+                                            <View
+                                                key={`${idx}-${name}`}
+                                                style={[styles.playerTag, { borderColor: `${chipColor}66` }]}
+                                            >
+                                                <View style={[styles.colorDot, { backgroundColor: chipColor }]} />
+                                                <NeonText size={12} color={COLORS.white} numberOfLines={1} style={styles.tagText}>
+                                                    {name}
+                                                </NeonText>
+                                                {isHosting && !isSpinning && (
+                                                    <TouchableOpacity
+                                                        onPress={() => handleRemoveAt(idx)}
+                                                        style={styles.removeTagBtn}
+                                                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                                    >
+                                                        <Ionicons name="close" size={12} color={COLORS.textMuted} />
+                                                    </TouchableOpacity>
+                                                )}
+                                            </View>
+                                        );
+                                    })}
+                                </View>
+                            )}
 
                             {/* Recent Winners strip */}
                             {history.length > 0 && (
@@ -899,7 +979,11 @@ const GiveawayWheelModal = ({ visible, onClose, initialRoomId = null }) => {
                                 color="#FFFFFF"
                             />
                             <NeonText size={15} weight="bold" color="#FFFFFF">
-                                {isSpinning ? 'SPINNING...' : 'SPIN THE WHEEL'}
+                                {isSpinning
+                                    ? 'SPINNING...'
+                                    : names.length < 2
+                                        ? 'ADD AT LEAST 2 ENTRIES'
+                                        : 'SPIN THE WHEEL'}
                             </NeonText>
                         </TouchableOpacity>
                     )}
@@ -1220,6 +1304,23 @@ const getStyles = (COLORS, isGlass, isLight) =>
             alignItems: 'center',
             marginTop: 12,
             marginBottom: 8,
+        },
+        rosterActions: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+        },
+        emptyRosterBox: {
+            width: '100%',
+            borderRadius: 12,
+            borderWidth: 1,
+            borderStyle: 'dashed',
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.16)' : 'rgba(255, 255, 255, 0.16)',
+            paddingVertical: 14,
+            paddingHorizontal: 12,
+            marginBottom: 8,
+            alignItems: 'center',
+            justifyContent: 'center',
         },
         shuffleBtn: {
             flexDirection: 'row',

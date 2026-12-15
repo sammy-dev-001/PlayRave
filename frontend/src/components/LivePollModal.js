@@ -51,13 +51,6 @@ const PRESET_POLLS = [
     },
 ];
 
-const INITIAL_OPTIONS = PRESET_POLLS[0].options.map((text, idx) => ({
-    id: String(idx + 1),
-    text,
-    count: 0,
-    color: OPTION_COLORS[idx % OPTION_COLORS.length],
-}));
-
 const PollBar = React.memo(
     ({
         label,
@@ -177,8 +170,9 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
     const [isJoining, setIsJoining] = useState(false);
 
     const [socketOnline, setSocketOnline] = useState(SocketService.isConnected());
-    const [question, setQuestion] = useState(PRESET_POLLS[0].question);
-    const [options, setOptions] = useState(INITIAL_OPTIONS);
+    const [question, setQuestion] = useState('');
+    const [options, setOptions] = useState([]);
+    const [hasLaunched, setHasLaunched] = useState(false);
     const [votedOptionId, setVotedOptionId] = useState(null);
     const [isLocked, setIsLocked] = useState(false);
     const [showQR, setShowQR] = useState(false);
@@ -301,12 +295,12 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
 
         if (socketOnline) {
             if (activeTab === 'host') {
-                if (!hostRoomIdRef.current) {
+                if (hasLaunched && !hostRoomIdRef.current && draftRef.current.question.trim() && draftRef.current.options.length >= MIN_OPTIONS) {
                     SocketService.emit('poll:create', {
-                        question: draftRef.current.question,
+                        question: draftRef.current.question.trim(),
                         options: draftRef.current.options.map((o) => ({ id: o.id, text: o.text })),
                     });
-                } else {
+                } else if (hostRoomIdRef.current) {
                     SocketService.emit('poll:join', { roomId: hostRoomIdRef.current });
                 }
             } else if (activeTab === 'join' && joinedRoomIdRef.current) {
@@ -321,7 +315,7 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
             SocketService.off('poll:your-vote', onYourVote);
             SocketService.off('poll:error', onError);
         };
-    }, [visible, socketOnline, activeTab, showToast]);
+    }, [visible, socketOnline, activeTab, hasLaunched, showToast]);
 
     const totalVotes = useMemo(() => options.reduce((sum, opt) => sum + (opt.count || 0), 0), [options]);
     const maxCount = useMemo(() => options.reduce((m, opt) => Math.max(m, opt.count || 0), 0), [options]);
@@ -389,6 +383,36 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
         }
     };
 
+    const handleLaunchPoll = () => {
+        const cleanQ = question.trim();
+        if (!cleanQ || options.length < MIN_OPTIONS) return;
+        SoundService.playButtonClick();
+        HapticService.selection();
+        setQuestion(cleanQ);
+        setHasLaunched(true);
+        setStatusNotice('');
+        if (socketOnline && !hostRoomIdRef.current) {
+            SocketService.emit('poll:create', {
+                question: cleanQ,
+                options: options.map((o) => ({ id: o.id, text: o.text })),
+            });
+        }
+    };
+
+    const handleNewPoll = () => {
+        SoundService.playButtonClick();
+        HapticService.buttonTap();
+        setHasLaunched(false);
+        setHostRoomId('');
+        setQuestion('');
+        setOptions([]);
+        setNewOptionText('');
+        setVotedOptionId(null);
+        setIsLocked(false);
+        setIsEditingQuestion(false);
+        setStatusNotice('');
+    };
+
     const handleApplyPreset = (preset) => {
         const nextOptions = preset.options.map((text, idx) => ({
             id: String(idx + 1),
@@ -403,12 +427,14 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
         setIsEditingQuestion(false);
         SoundService.playButtonClick();
         HapticService.selection();
-        pushHostUpdate({
-            question: preset.question,
-            options: nextOptions.map((o) => ({ id: o.id, text: o.text })),
-            isLocked: false,
-            resetVotes: true,
-        });
+        if (hasLaunched) {
+            pushHostUpdate({
+                question: preset.question,
+                options: nextOptions.map((o) => ({ id: o.id, text: o.text })),
+                isLocked: false,
+                resetVotes: true,
+            });
+        }
     };
 
     const handleAddOption = () => {
@@ -425,17 +451,21 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
         setNewOptionText('');
         SoundService.playButtonClick();
         HapticService.selection();
-        pushHostUpdate({ options: nextOptions.map((o) => ({ id: o.id, text: o.text })) });
+        if (hasLaunched) {
+            pushHostUpdate({ options: nextOptions.map((o) => ({ id: o.id, text: o.text })) });
+        }
     };
 
     const handleRemoveOption = (optionId) => {
-        if (options.length <= MIN_OPTIONS) return;
+        if (hasLaunched && options.length <= MIN_OPTIONS) return;
         const nextOptions = options.filter((o) => o.id !== optionId);
         setOptions(nextOptions);
         if (votedOptionId === optionId) setVotedOptionId(null);
         SoundService.playButtonClick();
         HapticService.buttonTap();
-        pushHostUpdate({ options: nextOptions.map((o) => ({ id: o.id, text: o.text })) });
+        if (hasLaunched) {
+            pushHostUpdate({ options: nextOptions.map((o) => ({ id: o.id, text: o.text })) });
+        }
     };
 
     const handleSaveQuestion = () => {
@@ -494,7 +524,9 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
         }
     };
 
-    const showPollBody = isHosting || Boolean(joinedRoomId);
+    const showDraftBuilder = isHosting && !hasLaunched;
+    const showPollBody = (isHosting && hasLaunched) || (!isHosting && Boolean(joinedRoomId));
+    const canLaunch = question.trim().length > 0 && options.length >= MIN_OPTIONS;
 
     return (
         <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -605,6 +637,148 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
                                 <Ionicons name="arrow-forward" size={16} color={COLORS.onAccent} />
                             </TouchableOpacity>
                         </View>
+                    )}
+
+                    {/* Host Draft Builder (starts blank) */}
+                    {showDraftBuilder && (
+                        <>
+                            <ScrollView
+                                style={styles.pollScroll}
+                                showsVerticalScrollIndicator={false}
+                                keyboardShouldPersistTaps="handled"
+                            >
+                                <View style={styles.draftSection}>
+                                    <NeonText size={10} weight="bold" color={COLORS.textMuted} style={styles.draftLabel}>
+                                        POLL QUESTION
+                                    </NeonText>
+                                    <TextInput
+                                        nativeID="poll-draft-question"
+                                        accessibilityLabel="Poll question"
+                                        style={styles.draftQuestionInput}
+                                        placeholder="Ask your group a question..."
+                                        placeholderTextColor={COLORS.textMuted}
+                                        value={question}
+                                        onChangeText={setQuestion}
+                                        maxLength={100}
+                                    />
+                                </View>
+
+                                <View style={styles.draftSection}>
+                                    <View style={styles.draftHeaderRow}>
+                                        <NeonText size={10} weight="bold" color={COLORS.textMuted} style={styles.draftLabel}>
+                                            OPTIONS ({options.length}/{MAX_OPTIONS})
+                                        </NeonText>
+                                        {options.length > 0 && (
+                                            <TouchableOpacity onPress={() => setOptions([])} activeOpacity={0.75}>
+                                                <NeonText size={10} weight="bold" color={COLORS.textMuted}>
+                                                    CLEAR
+                                                </NeonText>
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+
+                                    {options.length === 0 ? (
+                                        <View style={styles.emptyDraftBox}>
+                                            <NeonText size={12} color={COLORS.textMuted} style={{ textAlign: 'center' }}>
+                                                Add at least 2 options below, or pick an optional template.
+                                            </NeonText>
+                                        </View>
+                                    ) : (
+                                        <View style={styles.optionsWrap}>
+                                            {options.map((opt) => (
+                                                <View key={opt.id} style={styles.draftOptionRow}>
+                                                    <View
+                                                        style={[
+                                                            styles.optionDot,
+                                                            { backgroundColor: opt.color || OPTION_COLORS[0] },
+                                                        ]}
+                                                    />
+                                                    <NeonText size={14} color={COLORS.white} style={{ flex: 1 }} numberOfLines={1}>
+                                                        {opt.text}
+                                                    </NeonText>
+                                                    <TouchableOpacity
+                                                        style={styles.removeOptionBtn}
+                                                        onPress={() => handleRemoveOption(opt.id)}
+                                                        activeOpacity={0.75}
+                                                        accessibilityRole="button"
+                                                        accessibilityLabel={`Remove option ${opt.text}`}
+                                                    >
+                                                        <Ionicons name="close" size={15} color={COLORS.textMuted} />
+                                                    </TouchableOpacity>
+                                                </View>
+                                            ))}
+                                        </View>
+                                    )}
+
+                                    {options.length < MAX_OPTIONS && (
+                                        <View style={styles.addOptionRow}>
+                                            <TextInput
+                                                nativeID="poll-add-option"
+                                                accessibilityLabel="Add poll option"
+                                                style={styles.optionInput}
+                                                placeholder="Type an option and press +..."
+                                                placeholderTextColor={COLORS.textMuted}
+                                                value={newOptionText}
+                                                onChangeText={setNewOptionText}
+                                                maxLength={40}
+                                                onSubmitEditing={handleAddOption}
+                                            />
+                                            <TouchableOpacity
+                                                style={[styles.addOptionBtn, !newOptionText.trim() && styles.btnDisabled]}
+                                                onPress={handleAddOption}
+                                                disabled={!newOptionText.trim()}
+                                                activeOpacity={0.85}
+                                            >
+                                                <Ionicons name="add" size={20} color={COLORS.onAccent} />
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                </View>
+
+                                <View style={styles.presetsSection}>
+                                    <NeonText size={10} weight="bold" color={COLORS.textMuted} style={styles.presetsLabel}>
+                                        OPTIONAL TEMPLATES
+                                    </NeonText>
+                                    <View style={styles.presetButtonsRow}>
+                                        {PRESET_POLLS.map((p) => (
+                                            <TouchableOpacity
+                                                key={p.label}
+                                                style={[
+                                                    styles.presetBtn,
+                                                    question === p.question && styles.presetBtnActive,
+                                                ]}
+                                                onPress={() => handleApplyPreset(p)}
+                                                activeOpacity={0.8}
+                                            >
+                                                <NeonText
+                                                    size={11}
+                                                    weight={question === p.question ? 'bold' : 'normal'}
+                                                    color={question === p.question ? COLORS.neonCyan : COLORS.textSecondary}
+                                                >
+                                                    {p.label}
+                                                </NeonText>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                </View>
+                            </ScrollView>
+
+                            <TouchableOpacity
+                                style={[styles.launchBtn, !canLaunch && styles.btnDisabled]}
+                                onPress={handleLaunchPoll}
+                                disabled={!canLaunch}
+                                activeOpacity={0.85}
+                            >
+                                <Ionicons name="rocket-outline" size={17} color={COLORS.onAccent} />
+                                <NeonText size={14} weight="bold" color={COLORS.onAccent}>
+                                    {canLaunch
+                                        ? socketOnline
+                                            ? 'LAUNCH LIVE POLL'
+                                            : 'START LOCAL POLL'
+                                        : 'ADD QUESTION & 2+ OPTIONS'}
+                                </NeonText>
+                            </TouchableOpacity>
+                        </>
                     )}
 
                     {/* Room Banner */}
@@ -833,7 +1007,7 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
                     )}
 
                     {/* Host Footer Controls */}
-                    {isHosting && (
+                    {isHosting && hasLaunched && (
                         <View style={styles.footerRow}>
                             <TouchableOpacity
                                 style={[styles.footerBtn, isLocked && styles.footerBtnLocked]}
@@ -845,15 +1019,22 @@ const LivePollModal = ({ visible, onClose, initialRoomId = null }) => {
                                     size={15}
                                     color={isLocked ? '#FF4D79' : COLORS.textSecondary}
                                 />
-                                <NeonText size={12} weight="bold" color={isLocked ? '#FF4D79' : COLORS.textSecondary}>
+                                <NeonText size={11} weight="bold" color={isLocked ? '#FF4D79' : COLORS.textSecondary}>
                                     {isLocked ? 'UNLOCK' : 'LOCK'}
                                 </NeonText>
                             </TouchableOpacity>
 
                             <TouchableOpacity style={styles.footerBtn} onPress={handleResetVotes} activeOpacity={0.8}>
                                 <Ionicons name="refresh-outline" size={15} color={COLORS.textSecondary} />
-                                <NeonText size={12} weight="bold" color={COLORS.textSecondary}>
-                                    RESET VOTES
+                                <NeonText size={11} weight="bold" color={COLORS.textSecondary}>
+                                    RESET
+                                </NeonText>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity style={styles.footerBtn} onPress={handleNewPoll} activeOpacity={0.8}>
+                                <Ionicons name="add-circle-outline" size={15} color={COLORS.neonCyan} />
+                                <NeonText size={11} weight="bold" color={COLORS.neonCyan}>
+                                    NEW
                                 </NeonText>
                             </TouchableOpacity>
                         </View>
@@ -1276,6 +1457,66 @@ const getStyles = (COLORS, isGlass, isLight) =>
         },
         btnDisabled: {
             opacity: 0.45,
+        },
+        draftSection: {
+            width: '100%',
+            marginBottom: 14,
+        },
+        draftHeaderRow: {
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 6,
+        },
+        draftLabel: {
+            letterSpacing: 1.2,
+            marginBottom: 6,
+        },
+        draftQuestionInput: {
+            width: '100%',
+            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(255, 255, 255, 0.07)',
+            borderRadius: 12,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            color: COLORS.white,
+            fontSize: 15,
+            borderWidth: 1,
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)',
+            ...(Platform.OS === 'web' && { outlineStyle: 'none' }),
+        },
+        emptyDraftBox: {
+            borderRadius: 12,
+            borderWidth: 1,
+            borderStyle: 'dashed',
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.16)' : 'rgba(255, 255, 255, 0.16)',
+            paddingVertical: 16,
+            paddingHorizontal: 12,
+            marginBottom: 12,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        draftOptionRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.04)' : 'rgba(255, 255, 255, 0.06)',
+            borderRadius: 11,
+            borderWidth: 1,
+            borderColor: isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(255, 255, 255, 0.1)',
+            paddingLeft: 12,
+            paddingRight: 6,
+            paddingVertical: 7,
+            gap: 8,
+        },
+        launchBtn: {
+            width: '100%',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            backgroundColor: COLORS.neonCyan,
+            paddingVertical: 13,
+            borderRadius: 13,
+            marginTop: 10,
         },
     });
 
