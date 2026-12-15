@@ -124,8 +124,17 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
         );
     };
 
+    const handleBack = () => {
+        const routes = navigation.getState?.()?.routes || [];
+        if (typeof navigation.popTo === 'function' && routes.some((r) => r.name === 'LocalPartySetup')) {
+            navigation.popTo('LocalPartySetup');
+            return;
+        }
+        navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+    };
+
     return (
-        <NeonContainer showBackButton scrollable>
+        <NeonContainer showBackButton onBackPress={handleBack} scrollable>
             <View style={styles.header}>
                 <NeonText size={SCREEN_WIDTH < 375 ? 26 : 32} weight="bold" glow>
                     {isSinglePlayer ? 'VS AI MODE' : 'CHOOSE GAME'}

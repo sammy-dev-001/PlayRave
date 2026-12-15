@@ -803,10 +803,12 @@ const ScrabbleScreen = ({ route, navigation }) => {
             players: gamePlayers
         };
 
-        navigation.navigate('Scoreboard', {
+        navigation.replace('Scoreboard', {
             room: roomData,
             finalScores: finalScoresWithDeduction,
             players: gamePlayers,
+            originPlayers: players,
+            isSinglePlayer,
             gameEnded: 'passes'
         });
     };
@@ -846,9 +848,11 @@ const ScrabbleScreen = ({ route, navigation }) => {
             players: gamePlayers  // Use gamePlayers to include AI
         };
 
-        navigation.navigate('Scoreboard', {
+        navigation.replace('Scoreboard', {
             room: roomData,
-            finalScores: finalScores
+            finalScores: finalScores,
+            originPlayers: players,
+            isSinglePlayer,
         });
     };
 

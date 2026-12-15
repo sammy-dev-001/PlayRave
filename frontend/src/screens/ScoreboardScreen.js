@@ -174,10 +174,24 @@ const ScoreboardScreen = ({ route, navigation }) => {
     const handleBackToLobby = () => {
         try {
             if (room?.id === 'local') {
-                navigation.navigate('LocalGameSelection', {
-                    isSinglePlayer: true,
-                    players: room.players || extraPlayers
-                });
+                const rawPlayers = route.params.originPlayers || room.players || extraPlayers;
+                const humanPlayers = (rawPlayers || []).filter(p => !p.isAI);
+                const nextParams = {
+                    isSinglePlayer: route.params.isSinglePlayer ?? (humanPlayers.length <= 1),
+                    players: humanPlayers.length > 0 ? humanPlayers : rawPlayers,
+                };
+                const routes = navigation.getState?.()?.routes || [];
+                if (typeof navigation.popTo === 'function' && routes.some(r => r.name === 'LocalGameSelection')) {
+                    navigation.popTo('LocalGameSelection', nextParams);
+                } else {
+                    navigation.reset({
+                        index: 1,
+                        routes: [
+                            { name: 'Home' },
+                            { name: 'LocalGameSelection', params: nextParams },
+                        ],
+                    });
+                }
                 return;
             }
             if (isHost) {

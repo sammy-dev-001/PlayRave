@@ -1026,9 +1026,20 @@ const LudoVsAIScreen = ({ route, navigation }) => {
             </NeonText>
             <NeonButton title="PLAY AGAIN" onPress={reset} variant="primary" />
             <View style={{ height: 10 }} />
-            <NeonButton title="MENU" onPress={() => navigation.navigate('LocalGameSelection', {
-              players, isSinglePlayer,
-            })} variant="secondary" />
+            <NeonButton title="MENU" onPress={() => {
+              const routes = navigation.getState?.()?.routes || [];
+              if (typeof navigation.popTo === 'function' && routes.some(r => r.name === 'LocalGameSelection')) {
+                navigation.popTo('LocalGameSelection', { players, isSinglePlayer });
+              } else {
+                navigation.reset({
+                  index: 1,
+                  routes: [
+                    { name: 'Home' },
+                    { name: 'LocalGameSelection', params: { players, isSinglePlayer } },
+                  ],
+                });
+              }
+            }} variant="secondary" />
           </Animated.View>
         </View>
       </Modal>
