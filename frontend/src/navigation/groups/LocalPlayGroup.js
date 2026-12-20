@@ -17,6 +17,8 @@ import LudoVsAIScreen from '../../screens/LudoVsAIScreen';
 import LocalMathBlitzScreen from '../../screens/LocalMathBlitzScreen';
 import LocalImposterScreen from '../../screens/LocalImposterScreen';
 import LocalButtonMashScreen from '../../screens/LocalButtonMashScreen';
+import AyoDifficultyScreen from '../../screens/AyoDifficultyScreen';
+import AyoVsAIScreen from '../../screens/AyoVsAIScreen';
 
 export const LocalPlayGroup = (Stack) => (
     <Stack.Group>
@@ -37,5 +39,7 @@ export const LocalPlayGroup = (Stack) => (
         <Stack.Screen name="LocalMathBlitz" component={LocalMathBlitzScreen} />
         <Stack.Screen name="LocalImposter" component={LocalImposterScreen} />
         <Stack.Screen name="LocalButtonMash" component={LocalButtonMashScreen} />
+        <Stack.Screen name="AyoDifficulty" component={AyoDifficultyScreen} />
+        <Stack.Screen name="AyoVsAI" component={AyoVsAIScreen} />
     </Stack.Group>
 );

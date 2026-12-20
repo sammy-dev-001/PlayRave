@@ -55,6 +55,7 @@ const engineRegistry = {
     'checkers':             require('../games/CheckersEngine'),
     'connect-four':         require('../games/ConnectFourEngine'),
     'ludo':                 require('../games/LudoEngine'),
+    'ayo':                  require('../games/AyoEngine'),
 };
 
 class GameRouter {
@@ -436,6 +437,7 @@ class GameRouter {
             'caption-this':        3,
             'auction-bluff':       3,
             'speed-categories':    2,
+            'ayo':                 2,
         };
         if (gameType in minimums) return minimums[gameType];
         return 2; // Default fallback

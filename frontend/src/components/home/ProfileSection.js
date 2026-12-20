@@ -1,22 +1,25 @@
-import React, { useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import React, { useMemo, useRef, memo } from 'react';
+import { View, StyleSheet, TouchableOpacity, Image, TextInput, Platform } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
+import { FONTS } from '../../constants/themes';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
 const ProfileSection = ({
     avatar,
     avatarColor,
     userName,
-    level,
-    rank,
+    editable = false,
+    onChangeName,
+    onNameBlur,
     onAvatarPress,
     onEditPress,
 }) => {
     const { COLORS, theme } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
+    const inputRef = useRef(null);
     const isCustomPhoto =
         avatar && typeof avatar === 'string' && avatar.startsWith('data:image');
 
@@ -51,39 +54,56 @@ const ProfileSection = ({
                 <View style={styles.onlineDot} />
             </TouchableOpacity>
 
-            {/* Username pill */}
-            <TouchableOpacity onPress={onEditPress} activeOpacity={0.75} style={styles.usernameTouchable}>
-                <GlassView material="control" radius={isGlass ? 999 : 8} style={styles.usernamePill}>
-                    <NeonText
-                        size={16}
-                        weight="bold"
-                        color={COLORS.white}
-                        style={styles.usernameText}
-                        numberOfLines={1}
-                    >
-                        {userName || 'GUEST'}
-                    </NeonText>
-                    <Feather
-                        name="edit-2"
-                        size={14}
-                        color={isGlass ? COLORS.textSecondary : '#8B8FA3'}
-                        style={styles.editIcon}
-                    />
-                </GlassView>
-            </TouchableOpacity>
-
-            {/* Level & rank */}
-            <View style={styles.rankRow}>
-                <NeonText size={13} color={isGlass ? COLORS.textMuted : '#6B7280'} weight="bold">
-                    LVL {level || 1}
-                </NeonText>
-                <NeonText size={13} color={isGlass ? COLORS.textMuted : '#6B7280'} style={styles.rankDivider}>
-                    {'  '}
-                </NeonText>
-                <NeonText size={13} color={COLORS.neonCyan}>
-                    {rank || 'ROOKIE'}
-                </NeonText>
-            </View>
+            {/* Single unified username pill (inline editable for guests, profile link for signed-in users) */}
+            {editable ? (
+                <TouchableOpacity
+                    onPress={() => inputRef.current?.focus()}
+                    activeOpacity={0.85}
+                    style={styles.usernameTouchable}
+                >
+                    <GlassView material="control" radius={isGlass ? 999 : 10} style={styles.usernamePill}>
+                        <TextInput
+                            ref={inputRef}
+                            nativeID="home-player-name"
+                            accessibilityLabel="Player name"
+                            style={styles.usernameInput}
+                            value={userName}
+                            onChangeText={onChangeName}
+                            onEndEditing={onNameBlur}
+                            placeholder="Enter your name..."
+                            placeholderTextColor={COLORS.textMuted}
+                            maxLength={20}
+                            returnKeyType="done"
+                        />
+                        <Feather
+                            name="edit-2"
+                            size={14}
+                            color={isGlass ? COLORS.textSecondary : '#8B8FA3'}
+                            style={styles.editIcon}
+                        />
+                    </GlassView>
+                </TouchableOpacity>
+            ) : (
+                <TouchableOpacity onPress={onEditPress} activeOpacity={0.75} style={styles.usernameTouchable}>
+                    <GlassView material="control" radius={isGlass ? 999 : 10} style={styles.usernamePill}>
+                        <NeonText
+                            size={16}
+                            weight="bold"
+                            color={COLORS.white}
+                            style={styles.usernameText}
+                            numberOfLines={1}
+                        >
+                            {userName || 'GUEST'}
+                        </NeonText>
+                        <Feather
+                            name="edit-2"
+                            size={14}
+                            color={isGlass ? COLORS.textSecondary : '#8B8FA3'}
+                            style={styles.editIcon}
+                        />
+                    </GlassView>
+                </TouchableOpacity>
+            )}
         </View>
     );
 };
@@ -103,7 +123,8 @@ ProfileSection.getRankTitle = getRankTitle;
 const getStyles = (COLORS, isGlass) => StyleSheet.create({
     container: {
         alignItems: 'center',
-        paddingVertical: 24,
+        paddingTop: 22,
+        paddingBottom: 18,
     },
     avatarWrapper: {
         position: 'relative',
@@ -148,32 +169,38 @@ const getStyles = (COLORS, isGlass) => StyleSheet.create({
         borderColor: COLORS.deepNightBlack,
     },
     usernameTouchable: {
-        maxWidth: '80%',
-        marginBottom: 8,
+        maxWidth: '82%',
     },
     usernamePill: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255, 255, 255, 0.06)',
-        borderRadius: isGlass ? 999 : 8,
+        borderRadius: isGlass ? 999 : 10,
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.15)',
         paddingHorizontal: isGlass ? 18 : 16,
         paddingVertical: 8,
+        minWidth: 170,
+        justifyContent: 'center',
     },
     usernameText: {
         letterSpacing: 1.5,
         flexShrink: 1,
     },
+    usernameInput: {
+        color: COLORS.white,
+        fontFamily: FONTS.bold,
+        fontSize: 16,
+        letterSpacing: 1,
+        textAlign: 'center',
+        minWidth: 120,
+        flexShrink: 1,
+        paddingVertical: 0,
+        paddingHorizontal: 2,
+        ...(Platform.OS === 'web' && { outlineStyle: 'none' }),
+    },
     editIcon: {
-        marginLeft: 10,
-    },
-    rankRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    rankDivider: {
-        opacity: 0.4,
+        marginLeft: 8,
     },
 });
 

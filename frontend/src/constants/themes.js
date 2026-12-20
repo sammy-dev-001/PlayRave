@@ -31,7 +31,7 @@ export const THEME_PRESETS = {
         id: 'neon',
         name: 'Neon',
         emoji: '🌃',
-        backgroundImage: require('../../assets/images/neon_background.png'),
+        backgroundImage: require('../../assets/images/neon_background.webp'),
         colors: {
             primary: '#C6FF4A',        // Lime glow
             secondary: '#00F8FF',       // Neon cyan

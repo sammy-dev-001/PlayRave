@@ -156,6 +156,10 @@ export function navigateToGame(navigation, room, gameState, playerName, isHost, 
             navigation.navigate('OnlineLudo', navParams);
             break;
 
+        case 'ayo':
+            navigation.navigate('OnlineAyo', navParams);
+            break;
+
         case 'draw-battle':
             navigation.navigate('DrawBattle', navParams);
             break;

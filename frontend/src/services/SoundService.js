@@ -2,31 +2,19 @@ import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
- * Sound files configuration
- * 
- * For optimal performance, download these sounds and place them in assets/sounds/:
- * - tick.mp3 (short tick sound)
- * - correct.mp3 (success/correct answer)
- * - wrong.mp3 (error/wrong answer)
- * - game-start.mp3 (game starting fanfare)
- * - winner.mp3 (winner announcement)
- * - elimination.mp3 (player eliminated)
- * - button-click.mp3 (UI button click)
- * - countdown.mp3 (countdown beep)
- * 
- * Once local files are added, update SOUNDS to use require() instead of URLs.
+ * Sound files configuration — 100% locally bundled offline assets in assets/sounds/.
+ * All newly sourced SFX and music tracks are verified CC0 (public domain).
  */
 
-// Sound effects - currently using CDN, ideally should be local
 const SOUNDS = {
-    tick: { uri: 'https://cdn.freesound.org/previews/268/268822_4486188-lq.mp3' },
-    correct: { uri: 'https://cdn.freesound.org/previews/341/341695_5858296-lq.mp3' },
-    wrong: { uri: 'https://cdn.freesound.org/previews/415/415764_6067155-lq.mp3' },
-    gameStart: { uri: 'https://cdn.freesound.org/previews/270/270304_5123851-lq.mp3' },
-    winner: { uri: 'https://cdn.freesound.org/previews/511/511484_10207393-lq.mp3' },
-    elimination: { uri: '' },
-    buttonClick: { uri: 'https://cdn.freesound.org/previews/263/263133_2064400-lq.mp3' },
-    countdown: { uri: '' },
+    tick: require('../../assets/sounds/tick.mp3'),
+    correct: require('../../assets/sounds/correct.mp3'),
+    wrong: require('../../assets/sounds/wrong.mp3'),
+    gameStart: require('../../assets/sounds/game-start.mp3'),
+    winner: require('../../assets/sounds/winner.mp3'),
+    elimination: require('../../assets/sounds/elimination.mp3'),
+    buttonClick: require('../../assets/sounds/button-click.mp3'),
+    countdown: require('../../assets/sounds/countdown.mp3'),
 };
 
 // Aliases for common sound names across various screens
@@ -41,6 +29,9 @@ const SOUND_ALIASES = {
     time_up: 'wrong',
     error: 'wrong',
     success: 'correct',
+    eliminated: 'elimination',
+    sow: 'tick',
+    capture: 'correct',
 };
 
 // Local audio assets
@@ -49,13 +40,13 @@ const LOBBY_MUSIC = require('../../assets/sounds/neon-reverie-237942.mp3');
 // Detect if running on web
 const isWeb = typeof document !== 'undefined';
 
-// Background music tracks
+// Background music tracks (all locally bundled for offline reliability)
 const MUSIC = {
     lobby: LOBBY_MUSIC,
-    gameplay: { uri: 'https://cdn.freesound.org/previews/649/649152_5674468-lq.mp3' },
-    victory: { uri: 'https://cdn.freesound.org/previews/456/456966_7037-lq.mp3' },
-    defeat: { uri: 'https://cdn.freesound.org/previews/173/173859_2394245-lq.mp3' },
-    gameOver: { uri: 'https://cdn.freesound.org/previews/320/320655_4766646-lq.mp3' },
+    gameplay: require('../../assets/sounds/music-gameplay.mp3'),
+    victory: require('../../assets/sounds/music-victory.mp3'),
+    defeat: require('../../assets/sounds/music-defeat.mp3'),
+    gameOver: require('../../assets/sounds/music-gameover.mp3'),
 };
 
 class SoundService {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-    View, StyleSheet, TextInput, ScrollView,
+    View, StyleSheet, ScrollView,
     Platform, StatusBar, Modal, TouchableOpacity, useWindowDimensions
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -354,12 +354,15 @@ const HomeScreen = ({ navigation }) => {
         };
     }, [navigation, name, clearCreateTimers]);
 
-    // Derive display values
-    const displayName = name || user?.username || 'GUEST';
-    const userLevel = user?.level || 1;
-    const userRank = ProfileSection.getRankTitle
-        ? ProfileSection.getRankTitle(userLevel)
-        : 'ROOKIE';
+    const canEditNameInline = !isAuthenticated || isGuest;
+    const displayName = canEditNameInline ? name : (name || user?.username || 'GUEST');
+
+    const handleNameBlur = () => {
+        const trimmed = name.trim();
+        if (trimmed && trimmed !== user?.username && updateUsername) {
+            updateUsername(trimmed);
+        }
+    };
 
     return (
         <View style={styles.rootContainer}>
@@ -422,29 +425,14 @@ const HomeScreen = ({ navigation }) => {
                     avatar={selectedAvatar}
                     avatarColor={selectedColor}
                     userName={displayName}
-                    level={userLevel}
-                    rank={userRank}
+                    editable={canEditNameInline}
+                    onChangeName={setName}
+                    onNameBlur={handleNameBlur}
                     onAvatarPress={() => setShowAvatarPicker(true)}
                     onEditPress={() =>
                         navigation.navigate(user ? 'Profile' : 'Auth')
                     }
                 />
-
-                {/* Name input for non-authenticated users */}
-                {(!isAuthenticated || isGuest) && (
-                    <View style={styles.nameInputWrapper}>
-                        <TextInput
-                            nativeID="home-player-name"
-                            accessibilityLabel="Player name"
-                            style={styles.nameInput}
-                            placeholder="Enter your name..."
-                            placeholderTextColor={COLORS.textMuted}
-                            value={name}
-                            onChangeText={setName}
-                            maxLength={20}
-                        />
-                    </View>
-                )}
 
                 {/* ── Active Match In-App Rejoin Banner ── */}
                 {rejoinSession && (
@@ -679,25 +667,6 @@ const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
     },
     desktopScrollContent: {
         paddingTop: 14,
-    },
-    nameInputWrapper: {
-        paddingHorizontal: 40,
-        marginBottom: 20,
-        maxWidth: 720,
-        width: '100%',
-        alignSelf: 'center',
-    },
-    nameInput: {
-        backgroundColor: isLight ? '#FFFFFF' : (isGlass ? COLORS.surface : 'rgba(255, 255, 255, 0.06)'),
-        borderRadius: isGlass ? 14 : 10,
-        borderWidth: 1,
-        borderColor: isLight ? 'rgba(15, 23, 42, 0.2)' : (isGlass ? COLORS.borderDefault : 'rgba(255, 255, 255, 0.12)'),
-        paddingVertical: 12,
-        paddingHorizontal: 16,
-        color: COLORS.white,
-        fontSize: 15,
-        textAlign: 'center',
-        ...(Platform.OS === 'web' && { outlineStyle: 'none' })
     },
     bottomSpacer: {
         height: 30,

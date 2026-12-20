@@ -64,7 +64,16 @@ module.exports = () => {
       plugins: [
         "expo-asset",
         "expo-file-system",
-        "expo-font",
+        [
+          "expo-font",
+          {
+            "fonts": [
+              "./assets/fonts/PlayRaveIonicons.ttf",
+              "./assets/fonts/PlayRaveFeather.ttf",
+              "./assets/fonts/PlayRaveMaterialCommunityIcons.ttf"
+            ]
+          }
+        ],
         "expo-splash-screen",
         [
           "expo-image-picker",
