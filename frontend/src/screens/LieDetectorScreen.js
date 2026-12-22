@@ -34,8 +34,8 @@ const LieDetectorScreen = ({ route, navigation }) => {
     const [rankings, setRankings] = useState([]);
 
     const pulseAnim = useRef(new Animated.Value(1)).current;
-    const myId = SocketService.socket?.id;
-    const isMyTurn = currentPlayer?.id === myId;
+    const myId = SocketService.userId || SocketService.socket?.id;
+    const isMyTurn = Boolean(myId && (currentPlayer?.userId === myId || currentPlayer?.id === myId)) || Boolean(SocketService.socket?.id && currentPlayer?.id === SocketService.socket?.id);
 
     useEffect(() => {
         // Pulse animation for active player

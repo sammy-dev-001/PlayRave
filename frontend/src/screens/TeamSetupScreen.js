@@ -43,8 +43,8 @@ const TeamSetupScreen = ({ route, navigation }) => {
     const [editingTeamId, setEditingTeamId] = useState(null);
     const [editingName, setEditingName] = useState('');
 
-    const currentPlayerId = SocketService.socket?.id;
-    const currentPlayer = room.players.find(p => p.id === currentPlayerId);
+    const currentPlayerId = SocketService.userId || SocketService.socket?.id;
+    const currentPlayer = room.players.find(p => (currentPlayerId && (p.userId === currentPlayerId || p.id === currentPlayerId)) || p.id === SocketService.socket?.id || p.name === playerName);
     const isHost = currentPlayer?.isHost || false;
 
     // Players not yet assigned to teams

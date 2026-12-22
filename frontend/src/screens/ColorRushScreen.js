@@ -293,20 +293,26 @@ const ColorRushScreen = ({ route, navigation }) => {
                         <NeonText size={22} weight="bold" glow style={styles.resultsTitle}>
                             Standings
                         </NeonText>
-                        {standings.slice(0, 5).map((player, index) => (
+                        {standings.slice(0, 5).map((player, index) => {
+                            const isMe =
+                                (SocketService.userId && (player.userId === SocketService.userId || player.id === SocketService.userId)) ||
+                                player.id === SocketService.socket?.id ||
+                                player.name === playerName;
+                            return (
                             <View
-                                key={player.id}
+                                key={player.userId || player.id}
                                 style={[
                                     styles.standingRow,
                                     index === 0 && styles.leaderRow,
-                                    player.id === SocketService.socket?.id && styles.myRow
+                                    isMe && styles.myRow
                                 ]}
                             >
                                 <NeonText size={18} weight="bold">#{index + 1}</NeonText>
                                 <NeonText size={16} style={styles.standingName}>{player.name}</NeonText>
                                 <NeonText size={18} weight="bold" color={COLORS.neonCyan}>{player.score}</NeonText>
                             </View>
-                        ))}
+                            );
+                        })}
                         {isHost && (
                             <NeonButton
                                 title={currentRound >= totalRounds ? "FINAL RESULTS" : "NEXT ROUND"}

@@ -86,9 +86,14 @@ const MathBlitzScreen = ({ route, navigation }) => {
         const onRoundResults = (data) => {
             console.log('Round results:', data);
             setPhase('results');
-            setStandings(data.standings);
-            // Update my score from standings
-            const me = data.standings.find(p => p.id === SocketService.socket?.id);
+            setStandings(data.standings || []);
+            const myId = SocketService.userId;
+            const me = (data.standings || []).find(
+                (p) =>
+                    (myId && (p.userId === myId || p.id === myId)) ||
+                    p.id === SocketService.socket?.id ||
+                    p.name === playerName
+            );
             if (me) setMyScore(me.score);
         };
 
@@ -321,13 +326,18 @@ const MathBlitzScreen = ({ route, navigation }) => {
                             Standings
                         </NeonText>
 
-                        {standings.map((player, index) => (
+                        {standings.map((player, index) => {
+                            const isMe =
+                                (SocketService.userId && (player.userId === SocketService.userId || player.id === SocketService.userId)) ||
+                                player.id === SocketService.socket?.id ||
+                                player.name === playerName;
+                            return (
                             <View
-                                key={player.id}
+                                key={player.userId || player.id}
                                 style={[
                                     styles.standingRow,
                                     index === 0 && styles.leaderRow,
-                                    player.id === SocketService.socket?.id && styles.myRow
+                                    isMe && styles.myRow
                                 ]}
                             >
                                 <NeonText size={18} weight="bold" color={index === 0 ? COLORS.limeGlow : COLORS.white}>
@@ -340,7 +350,8 @@ const MathBlitzScreen = ({ route, navigation }) => {
                                     {player.score}
                                 </NeonText>
                             </View>
-                        ))}
+                            );
+                        })}
 
                         {isHost && (
                             <NeonButton
@@ -363,13 +374,18 @@ const MathBlitzScreen = ({ route, navigation }) => {
                         </NeonText>
 
                         <View style={styles.finalRankings}>
-                            {finalResults.rankings?.map((player, index) => (
+                            {finalResults.rankings?.map((player, index) => {
+                                const isMe =
+                                    (SocketService.userId && (player.userId === SocketService.userId || player.id === SocketService.userId)) ||
+                                    player.id === SocketService.socket?.id ||
+                                    player.name === playerName;
+                                return (
                                 <View
-                                    key={player.id}
+                                    key={player.userId || player.id}
                                     style={[
                                         styles.standingRow,
                                         index === 0 && styles.leaderRow,
-                                        player.id === SocketService.socket?.id && styles.myRow
+                                        isMe && styles.myRow
                                     ]}
                                 >
                                     <NeonText size={18} weight="bold">
@@ -382,7 +398,8 @@ const MathBlitzScreen = ({ route, navigation }) => {
                                         {player.score}
                                     </NeonText>
                                 </View>
-                            ))}
+                                );
+                            })}
                         </View>
 
                         <NeonButton

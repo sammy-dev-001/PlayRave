@@ -161,8 +161,10 @@ const ButtonMashScreen = ({ route, navigation }) => {
         navigation.navigate('Lobby', { room, playerName, isHost });
     };
 
-    const myId = SocketService.socket?.id || SocketService.userId;
-    const myRank = results?.rankings?.findIndex(p => p.id === myId || p.userId === myId) + 1;
+    const myId = SocketService.userId || SocketService.socket?.id;
+    const myRank = results?.rankings?.findIndex(
+        p => p.userId === myId || p.id === myId || p.id === SocketService.socket?.id || p.name === playerName
+    ) + 1;
 
     return (
         <NeonContainer>

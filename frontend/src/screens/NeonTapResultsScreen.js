@@ -13,8 +13,10 @@ const NeonTapResultsScreen = ({ route, navigation }) => {
     const [countdown, setCountdown] = useState(3);
 
     // Check if current player won for rave lights
-    const currentPlayerId = SocketService.socket?.id;
-    const showRaveLights = results.winner === currentPlayerId;
+    const currentPlayerId = SocketService.userId || SocketService.socket?.id;
+    const showRaveLights =
+        Boolean(currentPlayerId && results?.winner === currentPlayerId) ||
+        Boolean(SocketService.socket?.id && results?.winner === SocketService.socket?.id);
 
     useEffect(() => {
         const onReadyForNext = () => {

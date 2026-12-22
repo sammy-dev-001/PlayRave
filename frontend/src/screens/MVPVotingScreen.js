@@ -28,11 +28,11 @@ const MVPVotingScreen = ({ route, navigation }) => {
     const [showResults, setShowResults] = useState(false);
     const [countdown, setCountdown] = useState(15);
 
-    const currentPlayerId = SocketService.socket?.id;
+    const currentPlayerId = SocketService.userId || SocketService.socket?.id;
     const crownScale = new Animated.Value(0);
 
     // Filter out current player from voting options
-    const otherPlayers = room.players.filter(p => p.id !== currentPlayerId);
+    const otherPlayers = room.players.filter(p => p.userId !== currentPlayerId && p.id !== currentPlayerId && p.id !== SocketService.socket?.id);
 
     useEffect(() => {
         // Listen for MVP votes from other players
