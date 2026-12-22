@@ -19,6 +19,11 @@ import LocalImposterScreen from '../../screens/LocalImposterScreen';
 import LocalButtonMashScreen from '../../screens/LocalButtonMashScreen';
 import AyoDifficultyScreen from '../../screens/AyoDifficultyScreen';
 import AyoVsAIScreen from '../../screens/AyoVsAIScreen';
+import SnakesLaddersSetupScreen from '../../screens/SnakesLaddersSetupScreen';
+import SnakesLaddersScreen from '../../screens/SnakesLaddersScreen';
+import LocalWavelengthScreen from '../../screens/LocalWavelengthScreen';
+import DraftDifficultyScreen from '../../screens/DraftDifficultyScreen';
+import DraftVsAIScreen from '../../screens/DraftVsAIScreen';
 
 export const LocalPlayGroup = (Stack) => (
     <Stack.Group>
@@ -41,5 +46,10 @@ export const LocalPlayGroup = (Stack) => (
         <Stack.Screen name="LocalButtonMash" component={LocalButtonMashScreen} />
         <Stack.Screen name="AyoDifficulty" component={AyoDifficultyScreen} />
         <Stack.Screen name="AyoVsAI" component={AyoVsAIScreen} />
+        <Stack.Screen name="SnakesLaddersSetup" component={SnakesLaddersSetupScreen} />
+        <Stack.Screen name="SnakesLadders" component={SnakesLaddersScreen} />
+        <Stack.Screen name="LocalWavelength" component={LocalWavelengthScreen} />
+        <Stack.Screen name="DraftDifficulty" component={DraftDifficultyScreen} />
+        <Stack.Screen name="DraftVsAI" component={DraftVsAIScreen} />
     </Stack.Group>
 );

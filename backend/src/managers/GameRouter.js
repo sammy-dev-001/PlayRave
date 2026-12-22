@@ -56,6 +56,9 @@ const engineRegistry = {
     'connect-four':         require('../games/ConnectFourEngine'),
     'ludo':                 require('../games/LudoEngine'),
     'ayo':                  require('../games/AyoEngine'),
+    'snakes-ladders':       require('../games/SnakesLaddersEngine'),
+    'wavelength':           require('../games/WavelengthEngine'),
+    'draft':                require('../games/DraftEngine'),
 };
 
 class GameRouter {
@@ -438,6 +441,9 @@ class GameRouter {
             'auction-bluff':       3,
             'speed-categories':    2,
             'ayo':                 2,
+            'snakes-ladders':      2,
+            'wavelength':          2,
+            'draft':               2,
         };
         if (gameType in minimums) return minimums[gameType];
         return 2; // Default fallback

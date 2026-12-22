@@ -17,11 +17,11 @@ const getGameCategories = (COLORS) => ({
 });
 
 // AI-compatible games (only these show in single-player mode)
-const AI_COMPATIBLE_GAMES = ['trivia', 'scrabble', 'tic-tac-toe', 'memory-match', 'speed-categories', 'whot-ai', 'connect-four', 'checkers', 'ludo', 'math-blitz', 'button-mash', 'ayo'];
+const AI_COMPATIBLE_GAMES = ['trivia', 'scrabble', 'tic-tac-toe', 'memory-match', 'speed-categories', 'whot-ai', 'connect-four', 'checkers', 'ludo', 'math-blitz', 'button-mash', 'ayo', 'snakes-ladders', 'wavelength', 'draft'];
 // Strictly 1-player vs AI games (hidden when 2+ players are in local party)
 const SINGLE_PLAYER_ONLY_GAMES = ['scrabble', 'whot-ai'];
 // Strictly 1P-vs-AI or 2-player head-to-head games (hidden when 3+ players are in local party)
-const TWO_PLAYER_HEAD_TO_HEAD_GAMES = ['tic-tac-toe', 'connect-four', 'checkers', 'ayo'];
+const TWO_PLAYER_HEAD_TO_HEAD_GAMES = ['tic-tac-toe', 'connect-four', 'checkers', 'ayo', 'draft'];
 
 const LocalGameSelectionScreen = ({ route, navigation }) => {
     const { COLORS, theme } = useThemeVisuals();

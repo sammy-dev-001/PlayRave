@@ -47,6 +47,9 @@ export const OnlineGamesRegistry: GameModule[] = [
     { id: 'connect-four', name: 'Connect Four', description: 'Tournament connect four.', color: '#e74c3c', category: 'competitive', minPlayers: 2, maxPlayers: 10, vibes: ['brain'], imageId: 'connect-four', routeComponent: 'Lobby', isHub: false },
     { id: 'ludo', name: 'Neon Ludo', description: 'Classic 2-4 Player Board Game', color: '#FF007F', category: 'competitive', minPlayers: 2, maxPlayers: 4, vibes: ['chill'], imageId: 'ludo', routeComponent: 'Lobby', isHub: false },
     { id: 'ayo', name: 'Ayo / Oware', description: 'Classic West African Mancala strategy.', color: '#FFD166', category: 'competitive', minPlayers: 2, maxPlayers: 10, vibes: ['brain', 'chill'], imageId: 'ayo', routeComponent: 'Lobby', isHub: false },
+    { id: 'snakes-ladders', name: 'Snakes & Ladders', description: 'Climb laser ladders, dodge plasma snakes!', color: '#39FF14', category: 'party', minPlayers: 2, maxPlayers: 4, vibes: ['hype', 'chill'], imageId: 'snakes-ladders', routeComponent: 'Lobby', isHub: false },
+    { id: 'wavelength', name: 'Wavelength', description: 'Read your friends’ minds on the vibe dial!', color: '#00F0FF', category: 'party', minPlayers: 2, maxPlayers: 10, vibes: ['hype', 'chill'], imageId: 'wavelength', routeComponent: 'Lobby', isHub: false },
+    { id: 'draft', name: 'Nigerian Draft', description: '10×10 Draughts with Flying Kings & chain jumps.', color: '#FFD166', category: 'competitive', minPlayers: 2, maxPlayers: 10, vibes: ['brain'], imageId: 'draft', routeComponent: 'Lobby', isHub: false },
 
 ];
 
@@ -70,4 +73,7 @@ export const LocalGamesRegistry: GameModule[] = [
     { id: 'imposter', name: 'The Imposter', description: 'Find the faker! Pass-the-phone deception', imageId: 'imposter', color: '#B026FF', category: 'party', minPlayers: 3, maxPlayers: 12, vibes: ['hype', 'brain'], routeComponent: 'LocalImposter' },
     { id: 'button-mash', name: 'Button Mash', description: '2-Player Split-Screen Duel & Solo CPS Drill!', imageId: 'button-mash', color: '#39FF14', category: 'speed', minPlayers: 1, maxPlayers: 2, vibes: ['hype'], routeComponent: 'LocalButtonMash', singlePlayerRouteComponent: 'LocalButtonMash' },
     { id: 'ayo', name: 'Ayo / Oware', description: 'Classic West African Mancala — 1P vs AI or 2P Pass & Play', imageId: 'ayo', color: '#FFD166', category: 'competitive', minPlayers: 1, maxPlayers: 2, vibes: ['brain', 'chill'], routeComponent: 'AyoVsAI', singlePlayerRouteComponent: 'AyoDifficulty' },
+    { id: 'snakes-ladders', name: 'Snakes & Ladders', description: '1-4P Race to 100 — Laser Ladders & Plasma Snakes!', imageId: 'snakes-ladders', color: '#39FF14', category: 'party', minPlayers: 1, maxPlayers: 4, vibes: ['hype', 'chill'], routeComponent: 'SnakesLaddersSetup', singlePlayerRouteComponent: 'SnakesLaddersSetup' },
+    { id: 'wavelength', name: 'Wavelength', description: 'Tune onto the secret vibe dial — Solo AI or Party!', imageId: 'wavelength', color: '#00F0FF', category: 'party', minPlayers: 1, maxPlayers: 10, vibes: ['hype', 'chill'], routeComponent: 'LocalWavelength', singlePlayerRouteComponent: 'LocalWavelength' },
+    { id: 'draft', name: 'Nigerian Draft', description: '10×10 Draughts with Flying Kings — 1P vs AI or 2P', imageId: 'draft', color: '#FFD166', category: 'competitive', minPlayers: 1, maxPlayers: 2, vibes: ['brain'], routeComponent: 'DraftVsAI', singlePlayerRouteComponent: 'DraftDifficulty' },
 ];
