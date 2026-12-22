@@ -61,6 +61,9 @@ const ColorRushScreen = ({ route, navigation }) => {
 
         const onAnswerResult = (result) => {
             setMyResult(result);
+            if (typeof result?.score === 'number') {
+                setMyScore(result.score);
+            }
             if (result.correct) {
                 // Flash green
                 Animated.sequence([
@@ -74,15 +77,27 @@ const ColorRushScreen = ({ route, navigation }) => {
             }
         };
 
-        const onRoundWon = ({ winnerName }) => {
+        const onRoundWon = ({ winnerName, winnerId, winnerScore }) => {
             setRoundWinner(winnerName);
+            const myId = SocketService.userId;
+            if ((winnerId && myId && winnerId === myId) || winnerName === playerName) {
+                if (typeof winnerScore === 'number') {
+                    setMyScore(winnerScore);
+                }
+            }
             setPhase('roundWon');
         };
 
         const onRoundResults = (data) => {
             setPhase('results');
-            setStandings(data.standings);
-            const me = data.standings.find(p => p.id === SocketService.socket?.id);
+            setStandings(data.standings || []);
+            const myId = SocketService.userId;
+            const me = (data.standings || []).find(
+                (p) =>
+                    (myId && (p.userId === myId || p.id === myId)) ||
+                    p.id === SocketService.socket?.id ||
+                    p.name === playerName
+            );
             if (me) setMyScore(me.score);
         };
 

@@ -15,10 +15,15 @@ const MuteButton = ({ style }) => {
     const [isMusicMuted, setIsMusicMuted] = useState(SoundService.getMusicMuted());
 
     useEffect(() => {
-        // Initialize sound service 
-        SoundService.init();
-        setIsSoundMuted(SoundService.getMuted());
-        setIsMusicMuted(SoundService.getMusicMuted());
+        let mounted = true;
+        SoundService.init().then(() => {
+            if (!mounted) return;
+            setIsSoundMuted(SoundService.getMuted());
+            setIsMusicMuted(SoundService.getMusicMuted());
+        });
+        return () => {
+            mounted = false;
+        };
     }, []);
 
     const handleToggleSound = async () => {

@@ -53,6 +53,7 @@ class SoundService {
     sounds = {};
     currentMusic = null;
     currentMusicName = null;
+    lastRequestedMusic = { trackName: 'lobby', loop: true };
     isMuted = false;
     isMusicMuted = false;
     isInitialized = false;
@@ -212,12 +213,16 @@ class SoundService {
     async playMusic(trackName, loop = true) {
         console.log(`playMusic called: ${trackName}, isMusicMuted: ${this.isMusicMuted}`);
 
-        if (this.isMusicMuted) {
-            console.log('Music is muted, skipping playback');
-            return;
-        }
         if (!MUSIC[trackName]) {
             console.log(`Music track ${trackName} not found`);
+            return;
+        }
+
+        // Always remember the intended track so unmuting resumes it cleanly
+        this.lastRequestedMusic = { trackName, loop };
+
+        if (this.isMusicMuted) {
+            console.log('Music is muted, skipping playback');
             return;
         }
 
@@ -421,9 +426,11 @@ class SoundService {
 
         if (this.isMusicMuted) {
             await this.stopMusic();
-        } else if (this.currentMusicName) {
-            // Resume the last track if unmuting
-            await this.playMusic(this.currentMusicName, true);
+        } else {
+            // Resume the last requested track (falls back to lobby music if none was playing yet)
+            const targetTrack = this.currentMusicName || this.lastRequestedMusic?.trackName || 'lobby';
+            const shouldLoop = this.lastRequestedMusic?.loop ?? true;
+            await this.playMusic(targetTrack, shouldLoop);
         }
         return this.isMusicMuted;
     }

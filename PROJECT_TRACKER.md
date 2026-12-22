@@ -67,6 +67,8 @@ This document tracks current project status, architectural fixes, upcoming featu
   - Built theme-aware `AyoBoardUI.js` (glowing carved pits, deterministic seed clusters, counter-clockwise flow guides, capture flashes, perspective flip), `ayoRules.js` (shared Abapa rules + Easy/Medium/Hard alpha-beta AI), `AyoDifficultyScreen.js`, `AyoVsAIScreen.js` (1P vs AI + 2P Pass-and-Play), `OnlineAyoScreen.js` (`game-action` envelope + animated move trail), and custom neon artwork (`game_ayo.webp`).
 - **Full-Resolution WebP Image Optimization (`assets/images/`, `GameIcon.js`, `themes.js`):**
   - Converted all 33 game cards (`game_*.png` + `game_ayo.jpg`) and `neon_background.png` to full native resolution WebP (`quality=90, method=6`), cutting image payload from **44.99 MB → 3.54 MB (-92.1%)** with zero dark-gradient banding and full desktop/retina sharpness while preserving `icon.png`, `adaptive-icon.png`, `splash-icon.png`, and `favicon.png` as PNGs.
+- **Online Ludo 1:1 Parity Upgrade (`LudoEngine.js`, `LudoEngine.test.js`, `OnlineLudoScreen.js`):**
+  - Rebuilt Online Ludo to match Local Ludo 1:1: **2 dice per turn** with selectable die order, **Double-6 (`[6, 6]`) bonus roll**, **Kamikaze Capture** (victim returns to yard & attacker crowns home immediately), **2-House 1v1 mode** (8 tokens per player: Pink & Green vs Cyan & Yellow) for 2-player online rooms (1 house each for 3–4 players), owner-aware blockades, edge-docked dual-dice trays, 4-stage 2-dice tabletop roll-out physics, `InGameOverlay` chat/voice, and 6 new Jest tests (`9/9` backend suites, `47/47` tests passing).
 
 ---
 

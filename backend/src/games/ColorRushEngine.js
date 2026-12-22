@@ -180,14 +180,14 @@ class ColorRushEngine {
             instructions.push({
                 action: 'broadcast',
                 event: 'color-rush-round-won',
-                data: { winnerName: player.name, winnerId: userId }
+                data: { winnerName: player.name, winnerId: userId, winnerScore: player.score }
             });
 
             instructions.push({
                 action: 'emit',
                 targetId: userId,
                 event: 'color-rush-answer-result',
-                data: { correct: true, isWinner: true }
+                data: { correct: true, isWinner: true, score: player.score }
             });
 
             instructions.push({
@@ -204,7 +204,7 @@ class ColorRushEngine {
                 action: 'emit',
                 targetId: userId,
                 event: 'color-rush-answer-result',
-                data: { correct: isCorrect, isWinner: false }
+                data: { correct: isCorrect, isWinner: false, score: player.score }
             });
         }
 
