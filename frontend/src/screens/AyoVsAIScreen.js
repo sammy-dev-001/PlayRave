@@ -70,14 +70,14 @@ const AyoVsAIScreen = ({ route, navigation }) => {
         clearAllTimeouts();
         if (typeof navigation.popTo === 'function') {
             try {
-                navigation.popTo('LocalGameSelection');
+                navigation.popTo('LocalGameSelection', { players, isSinglePlayer });
                 return;
             } catch (_) {
                 // Fallback below
             }
         }
         navigation.goBack();
-    }, [clearAllTimeouts, navigation]);
+    }, [clearAllTimeouts, isSinglePlayer, navigation, players]);
 
     const executeMove = useCallback(
         (pitIndex, player) => {

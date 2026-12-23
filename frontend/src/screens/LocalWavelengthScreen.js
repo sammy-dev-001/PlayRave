@@ -97,14 +97,14 @@ const LocalWavelengthScreen = ({ route, navigation }) => {
     const handleExit = useCallback(() => {
         if (typeof navigation.popTo === 'function') {
             try {
-                navigation.popTo('LocalGameSelection');
+                navigation.popTo('LocalGameSelection', { players, isSinglePlayer });
                 return;
             } catch (_) {
                 // fallback
             }
         }
         navigation.goBack();
-    }, [navigation]);
+    }, [isSinglePlayer, navigation, players]);
 
     const psychicPlayer = roster[psychicIdx] || roster[0];
     const currentGuesserIdx = guesserTurnList[guesserCursor] ?? 0;

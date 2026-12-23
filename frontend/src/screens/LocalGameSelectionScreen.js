@@ -33,7 +33,7 @@ const LocalGameSelectionScreen = ({ route, navigation }) => {
     const cardGap = 12;
     const cardWidth = Math.floor((SCREEN_WIDTH - containerPadding * 2 - cardGap * (columns - 1)) / columns);
     const styles = useMemo(() => getStyles(), []);
-    const { players, isSinglePlayer = false } = route.params;
+    const { players = [], isSinglePlayer = false } = route.params || {};
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
     const { favorites, recentGames, toggleFavorite, recordPlayed } = useGamePreferences();

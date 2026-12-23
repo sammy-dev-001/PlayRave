@@ -170,14 +170,14 @@ const SnakesLaddersScreen = ({ route, navigation }) => {
         clearAllTimers();
         if (typeof navigation.popTo === 'function') {
             try {
-                navigation.popTo('LocalGameSelection');
+                navigation.popTo('LocalGameSelection', { players, isSinglePlayer });
                 return;
             } catch (_) {
                 // fallback
             }
         }
         navigation.goBack();
-    }, [clearAllTimers, navigation]);
+    }, [clearAllTimers, isSinglePlayer, navigation, players]);
 
     const playTabletopRoll = useCallback(
         (finalVal, isAI, onLanded) => {
