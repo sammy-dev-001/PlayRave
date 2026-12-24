@@ -398,7 +398,7 @@ const LocalWavelengthScreen = ({ route, navigation }) => {
             </View>
 
             {/* Game Over Modal */}
-            <Modal visible={phase === 'finished'} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={phase === 'finished'} transparent animationType="fade" onRequestClose={handleExit}>
                 <View style={styles.modalBackdrop}>
                     <GlassView material="sheet" radius={24} style={styles.modalCard}>
                         <Ionicons name="trophy" size={54} color="#FFD700" style={{ marginBottom: 8 }} />

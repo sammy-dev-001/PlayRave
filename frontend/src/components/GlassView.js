@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, View, StyleSheet, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useThemeVisuals } from '../context/ThemeContext';
@@ -60,10 +60,40 @@ const GlassView = ({
     tintColor,
     radius: radiusProp,
     forceGlass = false,
+    ambientLight = false,
+    pressed = false,
     ...rest
 }) => {
-    const { theme, reduceTransparency } = useThemeVisuals();
+    const { theme, reduceTransparency, reduceMotion } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass || forceGlass);
+    const shouldAnimateAmbient = isGlass && ambientLight && !reduceTransparency && !reduceMotion;
+    const ambientAnim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        if (!shouldAnimateAmbient) {
+            ambientAnim.setValue(0);
+            return undefined;
+        }
+
+        const loop = Animated.loop(
+            Animated.sequence([
+                Animated.timing(ambientAnim, {
+                    toValue: 1,
+                    duration: 3800,
+                    easing: Easing.inOut(Easing.sin),
+                    useNativeDriver: Platform.OS !== 'web',
+                }),
+                Animated.delay(3600),
+                Animated.timing(ambientAnim, {
+                    toValue: 0,
+                    duration: 0,
+                    useNativeDriver: Platform.OS !== 'web',
+                }),
+            ])
+        );
+        loop.start();
+        return () => loop.stop();
+    }, [shouldAnimateAmbient, ambientAnim]);
 
     if (!isGlass) {
         return (
@@ -124,7 +154,8 @@ const GlassView = ({
 
     const baseFill = variant === 'clear' ? 'rgba(13, 19, 36, 0.36)' : spec.fill;
     const variantTint = getVariantTint(variant, tintColor, spec);
-    const topRimColor = getVariantBorderAccent(variant, spec);
+    const baseTopRimColor = getVariantBorderAccent(variant, spec);
+    const topRimColor = pressed ? 'rgba(255, 255, 255, 0.44)' : baseTopRimColor;
 
     const platformShadow = Platform.select({
         ios: material === 'navigation' || material === 'sheet'
@@ -147,10 +178,16 @@ const GlassView = ({
             : { boxShadow: '0 6px 20px rgba(0, 0, 0, 0.24)' },
     });
 
-    const androidUniformBorderColor =
-        (variant === 'primary' || variant === 'danger' || variant === 'success')
-            ? topRimColor
+    const androidUniformBorderColor = pressed
+        ? 'rgba(255, 255, 255, 0.34)'
+        : (variant === 'primary' || variant === 'danger' || variant === 'success')
+            ? baseTopRimColor
             : spec.borderColor;
+
+    const ambientTranslateX = ambientAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-220, 480],
+    });
 
     return (
         <View
@@ -208,6 +245,45 @@ const GlassView = ({
                 pointerEvents="none"
             />
 
+            {/* ④b Subtle ambient diagonal reflection drift (opt-in on hero cards & sheets) */}
+            {shouldAnimateAmbient && (
+                <Animated.View
+                    pointerEvents="none"
+                    style={[
+                        styles.ambientSweep,
+                        {
+                            borderRadius: radius,
+                            transform: [{ translateX: ambientTranslateX }, { skewX: '-18deg' }],
+                        },
+                    ]}
+                >
+                    <LinearGradient
+                        colors={[
+                            'rgba(255, 255, 255, 0)',
+                            'rgba(255, 255, 255, 0.08)',
+                            'rgba(255, 255, 255, 0)',
+                        ]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={StyleSheet.absoluteFill}
+                    />
+                </Animated.View>
+            )}
+
+            {/* ④c Interactive press specular wash */}
+            {pressed && (
+                <View
+                    style={[
+                        StyleSheet.absoluteFill,
+                        {
+                            borderRadius: radius,
+                            backgroundColor: 'rgba(255, 255, 255, 0.07)',
+                        },
+                    ]}
+                    pointerEvents="none"
+                />
+            )}
+
             {/* ⑤ Curved hairline specular rim tracing the rounded corner perimeter (iOS & Web) */}
             {Platform.OS !== 'android' && (
                 <View
@@ -243,6 +319,13 @@ const styles = StyleSheet.create({
     specularRim: {
         ...StyleSheet.absoluteFillObject,
         borderWidth: 1,
+    },
+    ambientSweep: {
+        position: 'absolute',
+        top: -20,
+        bottom: -20,
+        left: 0,
+        width: 140,
     },
 });
 

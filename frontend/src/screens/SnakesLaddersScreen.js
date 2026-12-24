@@ -528,7 +528,7 @@ const SnakesLaddersScreen = ({ route, navigation }) => {
             </View>
 
             {/* Victory Modal */}
-            <Modal visible={Boolean(winner)} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={Boolean(winner)} transparent animationType="fade" onRequestClose={handleExit}>
                 <View style={styles.modalBackdrop}>
                     <GlassView
                         material="sheet"

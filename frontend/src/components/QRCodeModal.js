@@ -1,10 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
     View,
-    Modal,
     StyleSheet,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
     Platform,
     Share,
 } from 'react-native';
@@ -13,7 +10,7 @@ import qrcode from 'qrcode-generator';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from './NeonText';
-import GlassView from './GlassView';
+import { GlassSheetModal, TactilePressable } from './MotionPrimitives';
 import { useThemeVisuals } from '../context/ThemeContext';
 import SoundService from '../services/SoundService';
 import HapticService from '../services/HapticService';
@@ -85,6 +82,13 @@ const QRCodeModal = ({ visible, onClose, roomId, baseUrl = '', mode = '' }) => {
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const [copied, setCopied] = useState(false);
+    const copyTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        };
+    }, []);
 
     const copy = MODE_COPY[mode] || MODE_COPY.default;
 
@@ -110,7 +114,8 @@ const QRCodeModal = ({ visible, onClose, roomId, baseUrl = '', mode = '' }) => {
                 await Clipboard.setStringAsync(joinUrl);
             }
             setCopied(true);
-            setTimeout(() => setCopied(false), 2200);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopied(false), 2200);
         } catch (err) {
             console.warn('[QRCodeModal] Clipboard copy failed:', err);
         }
@@ -135,93 +140,101 @@ const QRCodeModal = ({ visible, onClose, roomId, baseUrl = '', mode = '' }) => {
     };
 
     return (
-        <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-            <TouchableWithoutFeedback onPress={onClose}>
-                <View style={styles.overlay}>
-                    <TouchableWithoutFeedback>
-                        <GlassView material="sheet" radius={24} style={styles.modalContent}>
-                            <View style={styles.header}>
-                                <NeonText size={18} weight="bold" color={COLORS.neonCyan}>
-                                    {copy.title}
-                                </NeonText>
-                                <TouchableOpacity
-                                    onPress={onClose}
-                                    style={styles.closeButton}
-                                    activeOpacity={0.7}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Close share modal"
-                                >
-                                    <Ionicons name="close" size={20} color={COLORS.textSecondary} />
-                                </TouchableOpacity>
-                            </View>
+        <GlassSheetModal
+            visible={visible}
+            onClose={onClose}
+            radius={24}
+            ambientLight
+            cardStyle={styles.modalContent}
+        >
+            <View style={styles.header}>
+                <NeonText size={18} weight="bold" color={COLORS.neonCyan}>
+                    {copy.title}
+                </NeonText>
+                <TactilePressable
+                    onPress={onClose}
+                    style={styles.closeButton}
+                    scaleTo={0.9}
+                    haptic="light"
+                    glassHighlight={isGlass}
+                    highlightRadius={17}
+                    accessibilityLabel="Close share modal"
+                >
+                    <Ionicons name="close" size={20} color={COLORS.textSecondary} />
+                </TactilePressable>
+            </View>
 
-                            {/* Scannable QR Code */}
-                            <View style={styles.qrSection}>
-                                {joinUrl ? (
-                                    <QRMatrix value={joinUrl} size={188} />
-                                ) : (
-                                    <View style={styles.qrPlaceholder}>
-                                        <NeonText size={12} color={COLORS.textMuted}>
-                                            Generating code...
-                                        </NeonText>
-                                    </View>
-                                )}
-                            </View>
+            {/* Scannable QR Code */}
+            <View style={styles.qrSection}>
+                {joinUrl ? (
+                    <QRMatrix value={joinUrl} size={188} />
+                ) : (
+                    <View style={styles.qrPlaceholder}>
+                        <NeonText size={12} color={COLORS.textMuted}>
+                            Generating code...
+                        </NeonText>
+                    </View>
+                )}
+            </View>
 
-                            {/* Room Code Pill */}
-                            <View style={styles.codeStrip}>
-                                <NeonText size={10} weight="bold" color={COLORS.textMuted} style={styles.codeLabel}>
-                                    CODE
-                                </NeonText>
-                                <NeonText size={28} weight="bold" color={COLORS.limeGlow || COLORS.neonCyan} style={styles.codeValue}>
-                                    {roomId || '----'}
-                                </NeonText>
-                            </View>
+            {/* Room Code Pill */}
+            <View style={styles.codeStrip}>
+                <NeonText size={10} weight="bold" color={COLORS.textMuted} style={styles.codeLabel}>
+                    CODE
+                </NeonText>
+                <NeonText size={28} weight="bold" color={COLORS.limeGlow || COLORS.neonCyan} style={styles.codeValue}>
+                    {roomId || '----'}
+                </NeonText>
+            </View>
 
-                            {/* URL preview */}
-                            <View style={styles.linkBox}>
-                                <NeonText size={11} color={COLORS.textSecondary} numberOfLines={1} ellipsizeMode="middle">
-                                    {joinUrl || '—'}
-                                </NeonText>
-                            </View>
+            {/* URL preview */}
+            <View style={styles.linkBox}>
+                <NeonText size={11} color={COLORS.textSecondary} numberOfLines={1} ellipsizeMode="middle">
+                    {joinUrl || '—'}
+                </NeonText>
+            </View>
 
-                            {/* Copy & Share buttons */}
-                            <View style={styles.buttonRow}>
-                                <TouchableOpacity
-                                    style={[styles.primaryBtn, copied && styles.copiedBtn]}
-                                    onPress={handleCopyLink}
-                                    activeOpacity={0.85}
-                                >
-                                    <Ionicons
-                                        name={copied ? 'checkmark-circle' : 'copy-outline'}
-                                        size={16}
-                                        color={COLORS.onAccent}
-                                    />
-                                    <NeonText size={13} weight="bold" color={COLORS.onAccent}>
-                                        {copied ? 'COPIED' : 'COPY LINK'}
-                                    </NeonText>
-                                </TouchableOpacity>
+            {/* Copy & Share buttons */}
+            <View style={styles.buttonRow}>
+                <TactilePressable
+                    style={[styles.primaryBtn, copied && styles.copiedBtn]}
+                    contentStyle={styles.btnInner}
+                    onPress={handleCopyLink}
+                    scaleTo={0.95}
+                    haptic={false}
+                    accessibilityLabel="Copy invite link"
+                >
+                    <Ionicons
+                        name={copied ? 'checkmark-circle' : 'copy-outline'}
+                        size={16}
+                        color={COLORS.onAccent}
+                    />
+                    <NeonText size={13} weight="bold" color={COLORS.onAccent}>
+                        {copied ? 'COPIED' : 'COPY LINK'}
+                    </NeonText>
+                </TactilePressable>
 
-                                <TouchableOpacity
-                                    style={styles.secondaryBtn}
-                                    onPress={handleShare}
-                                    activeOpacity={0.85}
-                                >
-                                    <Ionicons name="share-outline" size={16} color={COLORS.white} />
-                                    <NeonText size={13} weight="bold" color={COLORS.white}>
-                                        SHARE
-                                    </NeonText>
-                                </TouchableOpacity>
-                            </View>
+                <TactilePressable
+                    style={styles.secondaryBtn}
+                    contentStyle={styles.btnInner}
+                    onPress={handleShare}
+                    scaleTo={0.95}
+                    haptic={false}
+                    glassHighlight={isGlass}
+                    highlightRadius={12}
+                    accessibilityLabel="Share invite link"
+                >
+                    <Ionicons name="share-outline" size={16} color={COLORS.white} />
+                    <NeonText size={13} weight="bold" color={COLORS.white}>
+                        SHARE
+                    </NeonText>
+                </TactilePressable>
+            </View>
 
-                            <NeonText size={11} color={COLORS.textMuted} style={styles.hint}>
-                                {copy.hint}
-                            </NeonText>
-                        </GlassView>
-                    </TouchableWithoutFeedback>
-                </View>
-            </TouchableWithoutFeedback>
-        </Modal>
+            <NeonText size={11} color={COLORS.textMuted} style={styles.hint}>
+                {copy.hint}
+            </NeonText>
+        </GlassSheetModal>
     );
 };
 
@@ -312,10 +325,6 @@ const getStyles = (COLORS, isGlass, isLight) =>
         },
         primaryBtn: {
             flex: 1,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
             backgroundColor: COLORS.limeGlow || COLORS.neonCyan,
             paddingVertical: 12,
             borderRadius: 12,
@@ -325,15 +334,17 @@ const getStyles = (COLORS, isGlass, isLight) =>
         },
         secondaryBtn: {
             flex: 1,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
             backgroundColor: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.1)',
             borderWidth: 1,
             borderColor: isLight ? 'rgba(15, 23, 42, 0.15)' : 'rgba(255, 255, 255, 0.18)',
             paddingVertical: 12,
             borderRadius: 12,
+        },
+        btnInner: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
         },
         hint: {
             textAlign: 'center',

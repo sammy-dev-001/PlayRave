@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, memo } from 'react';
+import React, { useRef, useState, useMemo, memo } from 'react';
 import {
     View, StyleSheet, TouchableOpacity, Animated,
     Platform, useWindowDimensions
@@ -17,8 +17,10 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
+    const [pressed, setPressed] = useState(false);
 
     const handlePressIn = () => {
+        setPressed(true);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.96,
@@ -28,6 +30,7 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
     };
 
     const handlePressOut = () => {
+        setPressed(false);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
@@ -54,6 +57,7 @@ const ToolCard = ({ gameId, title, badge, subtitle, accentColor, onPress, isWide
             <Animated.View style={[!reduceMotion && { transform: [{ scale: scaleAnim }] }, isWide && { height: '100%' }]}>
                 <GlassView
                     material="content"
+                    pressed={pressed && isGlass}
                     radius={isGlass ? 20 : 18}
                     style={[
                         styles.toolCard,

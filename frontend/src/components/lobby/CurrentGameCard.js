@@ -1,8 +1,9 @@
 import React, { useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import NeonText from '../NeonText';
 import GameIcon from '../GameIcon';
 import GlassView from '../GlassView';
+import { TactilePressable } from '../MotionPrimitives';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
 // Pretty name lookup
@@ -40,6 +41,10 @@ const GAME_NAMES = {
     'checkers': 'Neon Checkers',
     'connect-four': 'Connect Four',
     'ludo': 'Neon Ludo',
+    'ayo': 'Ayo / Oware',
+    'snakes-ladders': 'Snakes & Ladders',
+    'wavelength': 'Wavelength',
+    'draft': 'Nigerian Draft',
 };
 
 const GAME_DESCRIPTIONS = {
@@ -72,6 +77,10 @@ const GAME_DESCRIPTIONS = {
     'checkers': 'Tournament checkers.',
     'connect-four': 'Tournament connect four.',
     'ludo': 'Classic 2-4 Player Board Game',
+    'ayo': 'Traditional seed-sowing strategy.',
+    'snakes-ladders': 'Roll the dice and climb to 100!',
+    'wavelength': 'Tune the vibe dial together.',
+    'draft': '10x10 international draughts.',
 };
 
 const CurrentGameCard = ({ gameId, isHost, onChangeGame }) => {
@@ -99,11 +108,17 @@ const CurrentGameCard = ({ gameId, isHost, onChangeGame }) => {
             </View>
 
             {isHost && (
-                <TouchableOpacity onPress={onChangeGame}>
+                <TactilePressable
+                    onPress={onChangeGame}
+                    scaleTo={0.93}
+                    haptic="light"
+                    sound
+                    accessibilityLabel="Change game"
+                >
                     <NeonText size={13} weight="bold" color={COLORS.neonCyan}>
                         CHANGE GAME
                     </NeonText>
-                </TouchableOpacity>
+                </TactilePressable>
             )}
         </GlassView>
     );

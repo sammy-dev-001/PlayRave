@@ -6,6 +6,8 @@ import NeonText from '../components/NeonText';
 import GameGridCard from '../components/GameGridCard';
 import GlassView from '../components/GlassView';
 import SocketService from '../services/socket';
+import HapticService from '../services/HapticService';
+import { TactilePressable } from '../components/MotionPrimitives';
 import { useThemeVisuals } from '../context/ThemeContext';
 import { OnlineGamesRegistry } from '../data/GameRegistry';
 import SmartGameRecommendations from '../components/SmartRecommendations';
@@ -95,7 +97,10 @@ const GameSelectionScreen = ({ route, navigation }) => {
                         borderColor: isGlass ? color : color,
                     },
                 ]}
-                onPress={() => setSelectedCategory(id)}
+                onPress={() => {
+                    HapticService.selection();
+                    setSelectedCategory(id);
+                }}
             >
                 <Ionicons name={icon} size={18} color={active ? color : inactiveColor} />
                 <NeonText size={12} color={active ? color : inactiveColor} weight={active ? 'bold' : 'normal'}>
@@ -123,6 +128,17 @@ const GameSelectionScreen = ({ route, navigation }) => {
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                 />
+                {searchQuery.length > 0 && (
+                    <TactilePressable
+                        onPress={() => setSearchQuery('')}
+                        scaleTo={0.85}
+                        haptic="selection"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityLabel="Clear search"
+                    >
+                        <Ionicons name="close-circle" size={18} color={isGlass ? COLORS.textMuted : '#777'} />
+                    </TactilePressable>
+                )}
             </GlassView>
 
             <SmartGameRecommendations
@@ -161,6 +177,19 @@ const GameSelectionScreen = ({ route, navigation }) => {
                                 ? 'Games you play will show up here.'
                                 : 'No matching games found.'}
                     </NeonText>
+                    {searchQuery.length > 0 && (
+                        <TactilePressable
+                            onPress={() => setSearchQuery('')}
+                            scaleTo={0.94}
+                            haptic="selection"
+                            style={[styles.clearSearchBtn, { borderColor: COLORS.neonCyan }]}
+                            accessibilityLabel="Clear search"
+                        >
+                            <NeonText size={12} weight="bold" color={COLORS.neonCyan}>
+                                Clear Search
+                            </NeonText>
+                        </TactilePressable>
+                    )}
                 </View>
             ) : (
                 <View style={styles.gameGrid}>
@@ -191,7 +220,7 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         marginHorizontal: 0,
     },
-    searchInput: { flex: 1, color: '#fff', fontSize: 14, ...(Platform.OS === 'web' && { outlineStyle: 'none' }) },
+    searchInput: { flex: 1, color: '#fff', fontSize: 14, ...(Platform.OS === 'web' && { outlineStyle: 'none', position: 'relative', zIndex: 2 }) },
     categoryScroll: { maxHeight: 45, marginBottom: 20 },
     categoryTab: {
         flexDirection: 'row',
@@ -221,6 +250,14 @@ const styles = StyleSheet.create({
     },
     emptyText: {
         textAlign: 'center',
+    },
+    clearSearchBtn: {
+        marginTop: 6,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        borderRadius: 999,
+        borderWidth: 1,
+        backgroundColor: 'rgba(56, 189, 248, 0.1)',
     },
 });
 

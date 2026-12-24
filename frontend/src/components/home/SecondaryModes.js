@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, memo } from 'react';
+import React, { useRef, useState, useMemo, memo } from 'react';
 import {
     View, StyleSheet, TouchableOpacity, Animated,
     Platform
@@ -15,8 +15,10 @@ const ModeCard = ({ title, subtitle, onPress }) => {
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
+    const [pressed, setPressed] = useState(false);
 
     const handlePressIn = () => {
+        setPressed(true);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.95,
@@ -26,6 +28,7 @@ const ModeCard = ({ title, subtitle, onPress }) => {
     };
 
     const handlePressOut = () => {
+        setPressed(false);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
@@ -50,7 +53,7 @@ const ModeCard = ({ title, subtitle, onPress }) => {
             style={styles.cardTouchable}
         >
             <Animated.View style={!reduceMotion && { transform: [{ scale: scaleAnim }] }}>
-                <GlassView material="content" radius={isGlass ? 18 : 14} style={styles.modeCard}>
+                <GlassView material="content" pressed={pressed && isGlass} radius={isGlass ? 18 : 14} style={styles.modeCard}>
                     <NeonText size={16} weight="bold" color={COLORS.white}>
                         {title}
                     </NeonText>

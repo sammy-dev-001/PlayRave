@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Platform, StatusBar } from 'react-native';
+import React, { useState, useEffect, useMemo, useRef, memo } from 'react';
+import { View, StyleSheet, Platform, StatusBar } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
 import VoiceToggle from '../VoiceToggle';
+import ConnectionStatusDot from '../ConnectionStatusDot';
+import { TactilePressable } from '../MotionPrimitives';
 import { useThemeVisuals } from '../../context/ThemeContext';
 import SoundService from '../../services/SoundService';
 
@@ -14,20 +17,43 @@ const HeaderIcons = ({ onBackPress, roomId }) => {
 
     const [isSoundMuted, setIsSoundMuted] = useState(SoundService.getMuted());
     const [isMusicMuted, setIsMusicMuted] = useState(SoundService.getMusicMuted());
+    const [copied, setCopied] = useState(false);
+    const copyTimerRef = useRef(null);
 
     useEffect(() => {
-        setIsSoundMuted(SoundService.getMuted());
-        setIsMusicMuted(SoundService.getMusicMuted());
+        SoundService.init();
+        const unsubscribe = SoundService.subscribe(({ isMuted, isMusicMuted: musicMuted }) => {
+            setIsSoundMuted(isMuted);
+            setIsMusicMuted(musicMuted);
+        });
+        return () => {
+            unsubscribe();
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        };
     }, []);
 
     const handleToggleSound = async () => {
-        const newMuted = await SoundService.toggleMute();
-        setIsSoundMuted(newMuted);
+        await SoundService.toggleMute();
     };
 
     const handleToggleMusic = async () => {
-        const newMuted = await SoundService.toggleMusicMute();
-        setIsMusicMuted(newMuted);
+        await SoundService.toggleMusicMute();
+    };
+
+    const handleCopyCode = async () => {
+        if (!roomId) return;
+        try {
+            if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                await navigator.clipboard.writeText(String(roomId));
+            } else {
+                await Clipboard.setStringAsync(String(roomId));
+            }
+            setCopied(true);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
+        } catch (err) {
+            console.warn('[HeaderIcons] Failed to copy room code:', err);
+        }
     };
 
     const mutedColor = isGlass ? COLORS.textDarkMuted : '#8B8FA3';
@@ -37,48 +63,98 @@ const HeaderIcons = ({ onBackPress, roomId }) => {
             <View style={styles.leftRow}>
                 {/* Back arrow */}
                 {isGlass ? (
-                    <TouchableOpacity onPress={onBackPress} activeOpacity={0.75}>
+                    <TactilePressable
+                        onPress={onBackPress}
+                        scaleTo={0.9}
+                        haptic="light"
+                        glassHighlight
+                        highlightRadius={19}
+                        accessibilityLabel="Leave lobby"
+                    >
                         <GlassView material="control" radius={19} style={styles.glassBackBtn}>
                             <Ionicons name="chevron-back" size={22} color={COLORS.white} />
                         </GlassView>
-                    </TouchableOpacity>
+                    </TactilePressable>
                 ) : (
-                    <TouchableOpacity style={styles.backBtn} onPress={onBackPress}>
+                    <TactilePressable
+                        style={styles.backBtn}
+                        onPress={onBackPress}
+                        scaleTo={0.9}
+                        haptic="light"
+                        accessibilityLabel="Leave lobby"
+                    >
                         <Ionicons name="chevron-back" size={24} color={COLORS.white} />
-                    </TouchableOpacity>
+                    </TactilePressable>
                 )}
 
-                {/* Room Code */}
-                <View style={styles.codeBadge}>
-                    <NeonText size={12} color={isGlass ? COLORS.textMuted : '#6B7280'} weight="bold" style={styles.codeLabel}>
-                        CODE:
+                {/* Tap-to-copy Room Code */}
+                <TactilePressable
+                    onPress={handleCopyCode}
+                    scaleTo={0.95}
+                    haptic="selection"
+                    accessibilityLabel={`Copy room code ${roomId}`}
+                    style={styles.codeBadge}
+                >
+                    <NeonText size={12} color={copied ? (COLORS.success || '#34D399') : (isGlass ? COLORS.textMuted : '#6B7280')} weight="bold" style={styles.codeLabel}>
+                        {copied ? 'COPIED ✓' : 'CODE:'}
                     </NeonText>
-                    <NeonText size={20} weight="bold" color={COLORS.neonCyan} style={styles.codeText}>
-                        {roomId}
-                    </NeonText>
-                </View>
+                    {!copied && (
+                        <NeonText size={20} weight="bold" color={COLORS.neonCyan} style={styles.codeText}>
+                            {roomId}
+                        </NeonText>
+                    )}
+                </TactilePressable>
             </View>
 
             {/* Right icons */}
             <View style={styles.iconsRow}>
+                <ConnectionStatusDot />
                 {isGlass ? (
                     <GlassView material="control" radius={19} style={styles.glassIconPill}>
-                        <TouchableOpacity style={styles.iconBtn} onPress={handleToggleSound}>
+                        <TactilePressable
+                            style={styles.iconBtn}
+                            onPress={handleToggleSound}
+                            scaleTo={0.88}
+                            haptic="selection"
+                            glassHighlight
+                            highlightRadius={18}
+                            accessibilityLabel={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+                        >
                             <Ionicons name={isSoundMuted ? "volume-mute" : "volume-high"} size={19} color={isSoundMuted ? mutedColor : COLORS.limeGlow} />
-                        </TouchableOpacity>
+                        </TactilePressable>
                         <View style={styles.pillDivider} />
-                        <TouchableOpacity style={styles.iconBtn} onPress={handleToggleMusic}>
+                        <TactilePressable
+                            style={styles.iconBtn}
+                            onPress={handleToggleMusic}
+                            scaleTo={0.88}
+                            haptic="selection"
+                            glassHighlight
+                            highlightRadius={18}
+                            accessibilityLabel={isMusicMuted ? 'Unmute music' : 'Mute music'}
+                        >
                             <Ionicons name={isMusicMuted ? "musical-notes-outline" : "musical-notes"} size={19} color={isMusicMuted ? mutedColor : COLORS.neonCyan} />
-                        </TouchableOpacity>
+                        </TactilePressable>
                     </GlassView>
                 ) : (
                     <>
-                        <TouchableOpacity style={styles.iconBtn} onPress={handleToggleSound}>
+                        <TactilePressable
+                            style={styles.iconBtn}
+                            onPress={handleToggleSound}
+                            scaleTo={0.88}
+                            haptic="selection"
+                            accessibilityLabel={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+                        >
                             <Ionicons name={isSoundMuted ? "volume-mute" : "volume-high"} size={20} color={isSoundMuted ? "#8B8FA3" : COLORS.limeGlow} />
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.iconBtn} onPress={handleToggleMusic}>
+                        </TactilePressable>
+                        <TactilePressable
+                            style={styles.iconBtn}
+                            onPress={handleToggleMusic}
+                            scaleTo={0.88}
+                            haptic="selection"
+                            accessibilityLabel={isMusicMuted ? 'Unmute music' : 'Mute music'}
+                        >
                             <Ionicons name={isMusicMuted ? "musical-notes-outline" : "musical-notes"} size={20} color={isMusicMuted ? "#8B8FA3" : COLORS.neonCyan} />
-                        </TouchableOpacity>
+                        </TactilePressable>
                     </>
                 )}
                 <VoiceToggle roomId={roomId} />

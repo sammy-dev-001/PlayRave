@@ -1,4 +1,7 @@
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const HAPTICS_ENABLED_KEY = '@playrave_haptics_enabled';
 
 /**
  * HapticService - Provides haptic feedback for mobile devices
@@ -23,8 +26,46 @@ class HapticService {
     isSupported = false;
     isEnabled = true;
     Haptics = null;
+    listeners = new Set();
+
+    subscribe(listener) {
+        if (typeof listener !== 'function') return () => {};
+        this.listeners.add(listener);
+        try {
+            listener(this.isEnabled);
+        } catch (e) {
+            console.log('HapticService listener error:', e);
+        }
+        return () => {
+            this.listeners.delete(listener);
+        };
+    }
+
+    _notify() {
+        this.listeners.forEach((listener) => {
+            try {
+                listener(this.isEnabled);
+            } catch (e) {
+                console.log('HapticService listener error:', e);
+            }
+        });
+    }
+
+    getEnabled() {
+        return this.isEnabled;
+    }
 
     async init() {
+        try {
+            const saved = await AsyncStorage.getItem(HAPTICS_ENABLED_KEY);
+            if (saved !== null) {
+                this.isEnabled = saved !== 'false';
+                this._notify();
+            }
+        } catch (error) {
+            console.log('HapticService: failed loading preference', error);
+        }
+
         // Only available on native platforms
         if (Platform.OS === 'web') {
             this.isSupported = false;
@@ -48,7 +89,9 @@ class HapticService {
      * Enable or disable haptic feedback
      */
     setEnabled(enabled) {
-        this.isEnabled = enabled;
+        this.isEnabled = Boolean(enabled);
+        AsyncStorage.setItem(HAPTICS_ENABLED_KEY, String(this.isEnabled)).catch(() => {});
+        this._notify();
     }
 
     /**

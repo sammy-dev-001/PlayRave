@@ -327,7 +327,7 @@ const OnlineDraftScreen = ({ route, navigation }) => {
             </Modal>
 
             {/* Victory Modal */}
-            <Modal visible={tournamentOver} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={tournamentOver} transparent animationType="fade" onRequestClose={() => navigation.navigate('Lobby', { room, isHost })}>
                 <View style={styles.modalBackdrop}>
                     <GlassView
                         material="sheet"

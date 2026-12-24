@@ -1,18 +1,30 @@
-import React, { useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useMemo, useState, memo } from 'react';
+import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import { useThemeVisuals } from '../../context/ThemeContext';
 import GlassView from '../GlassView';
+import { TactilePressable } from '../MotionPrimitives';
 
 const ProfileStatsBar = ({ onPress }) => {
     const { COLORS, theme } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
+    const [pressed, setPressed] = useState(false);
+
     return (
-        <TouchableOpacity style={styles.touchableWrapper} onPress={onPress} activeOpacity={0.75}>
-            <GlassView material="content" radius={isGlass ? 18 : 14} style={styles.container}>
+        <TactilePressable
+            style={styles.touchableWrapper}
+            onPress={onPress}
+            onPressIn={() => setPressed(true)}
+            onPressOut={() => setPressed(false)}
+            scaleTo={0.97}
+            haptic="light"
+            sound
+            accessibilityLabel="Open profile and stats"
+        >
+            <GlassView material="content" pressed={pressed && isGlass} radius={isGlass ? 18 : 14} style={styles.container}>
                 {/* Left icon */}
                 <View style={styles.iconCircle}>
                     {isGlass ? (
@@ -35,7 +47,7 @@ const ProfileStatsBar = ({ onPress }) => {
                 {/* Right arrow */}
                 <NeonText size={18} color={(isGlass || isLight) ? COLORS.textMuted : '#6B7280'}>›</NeonText>
             </GlassView>
-        </TouchableOpacity>
+        </TactilePressable>
     );
 };
 

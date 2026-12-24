@@ -347,7 +347,7 @@ const DraftVsAIScreen = ({ route, navigation }) => {
             </Modal>
 
             {/* Victory Modal */}
-            <Modal visible={isGameOver} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={isGameOver} transparent animationType="fade" onRequestClose={handleExit}>
                 <View style={styles.modalBackdrop}>
                     <GlassView
                         material="sheet"

@@ -352,7 +352,7 @@ const OnlineAyoScreen = ({ route, navigation }) => {
             </Modal>
 
             {/* Tournament / Match Victory Modal */}
-            <Modal visible={tournamentOver} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={tournamentOver} transparent animationType="fade" onRequestClose={handleReturnToLobby}>
                 <View style={styles.modalBackdrop}>
                     <GlassView
                         style={[styles.modalCard, { borderColor: tournamentColor, borderWidth: 2 }]}

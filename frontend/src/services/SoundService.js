@@ -60,6 +60,31 @@ class SoundService {
     isPreloading = false;
     soundVolume = 0.7;
     musicVolume = 0.5;
+    listeners = new Set();
+
+    subscribe(listener) {
+        if (typeof listener !== 'function') return () => {};
+        this.listeners.add(listener);
+        try {
+            listener({ isMuted: this.isMuted, isMusicMuted: this.isMusicMuted });
+        } catch (e) {
+            console.log('SoundService listener error:', e);
+        }
+        return () => {
+            this.listeners.delete(listener);
+        };
+    }
+
+    _notify() {
+        const snapshot = { isMuted: this.isMuted, isMusicMuted: this.isMusicMuted };
+        this.listeners.forEach((listener) => {
+            try {
+                listener(snapshot);
+            } catch (e) {
+                console.log('SoundService listener error:', e);
+            }
+        });
+    }
 
     async init() {
         if (this.isInitialized) return;
@@ -85,6 +110,7 @@ class SoundService {
             this.preloadAllSounds();
 
             this.isInitialized = true;
+            this._notify();
             console.log('SoundService initialized');
         } catch (error) {
             console.log('SoundService init error:', error);
@@ -414,14 +440,15 @@ class SoundService {
     }
 
     // === Mute Controls ===
-    async toggleMute() {
-        this.isMuted = !this.isMuted;
+    async setMuted(muted) {
+        this.isMuted = Boolean(muted);
         await AsyncStorage.setItem('soundMuted', this.isMuted.toString());
+        this._notify();
         return this.isMuted;
     }
 
-    async toggleMusicMute() {
-        this.isMusicMuted = !this.isMusicMuted;
+    async setMusicMuted(muted) {
+        this.isMusicMuted = Boolean(muted);
         await AsyncStorage.setItem('musicMuted', this.isMusicMuted.toString());
 
         if (this.isMusicMuted) {
@@ -432,7 +459,16 @@ class SoundService {
             const shouldLoop = this.lastRequestedMusic?.loop ?? true;
             await this.playMusic(targetTrack, shouldLoop);
         }
+        this._notify();
         return this.isMusicMuted;
+    }
+
+    async toggleMute() {
+        return this.setMuted(!this.isMuted);
+    }
+
+    async toggleMusicMute() {
+        return this.setMusicMuted(!this.isMusicMuted);
     }
 
     getMuted() { return this.isMuted; }

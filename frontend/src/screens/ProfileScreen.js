@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
+    ActivityIndicator,
     View,
     StyleSheet,
     ScrollView,
@@ -7,19 +8,21 @@ import {
     Animated,
     Alert,
     Platform,
-    Image
+    Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import NeonButton from '../components/NeonButton';
+import GlassView from '../components/GlassView';
+import { AnimatedNumber } from '../components/MotionPrimitives';
 import StatsDisplay from '../components/StatsDisplay';
-import { useTheme } from '../context/ThemeContext';
+import { useThemeVisuals } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 
 const ProfileScreen = ({ navigation }) => {
-    const { COLORS } = useTheme();
+    const { COLORS, reduceMotion } = useThemeVisuals();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const { user, isGuest, logout, updateProfilePicture } = useAuth();
     const progressAnim = useRef(new Animated.Value(0)).current;
@@ -28,14 +31,18 @@ const ProfileScreen = ({ navigation }) => {
     useEffect(() => {
         if (user) {
             const xpForLevel = getXPForLevel(user.level);
-            const progress = (user.xp || 0) / xpForLevel;
+            const progress = Math.min(1, Math.max(0, (user.xp || 0) / xpForLevel));
+            if (reduceMotion) {
+                progressAnim.setValue(progress);
+                return;
+            }
             Animated.timing(progressAnim, {
                 toValue: progress,
-                duration: 1000,
-                useNativeDriver: false
+                duration: 750,
+                useNativeDriver: false,
             }).start();
         }
-    }, [user]);
+    }, [user, reduceMotion, progressAnim]);
 
     const getXPForLevel = (level) => {
         if (level <= 5) return 100;
@@ -101,7 +108,7 @@ const ProfileScreen = ({ navigation }) => {
                 { text: 'Take Photo', onPress: () => pickImage(true) },
                 { text: 'Choose from Gallery', onPress: () => pickImage(false) },
                 { text: 'Remove Photo', onPress: () => updateProfilePicture(null), style: 'destructive' },
-                { text: 'Cancel', style: 'cancel' }
+                { text: 'Cancel', style: 'cancel' },
             ]
         );
     };
@@ -115,7 +122,7 @@ const ProfileScreen = ({ navigation }) => {
 
     const progressWidth = progressAnim.interpolate({
         inputRange: [0, 1],
-        outputRange: ['0%', '100%']
+        outputRange: ['0%', '100%'],
     });
 
     return (
@@ -136,7 +143,7 @@ const ProfileScreen = ({ navigation }) => {
                         </View>
                         {isUploadingImage && (
                             <View style={styles.uploadingOverlay}>
-                                <NeonText size={12}>...</NeonText>
+                                <ActivityIndicator size="small" color={COLORS.neonCyan} />
                             </View>
                         )}
                     </TouchableOpacity>
@@ -152,7 +159,10 @@ const ProfileScreen = ({ navigation }) => {
                         style={styles.settingsButton}
                         onPress={() => navigation.navigate('Settings')}
                     >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="settings-outline" size={16} color={COLORS.neonCyan} /><NeonText size={14} color={COLORS.neonCyan}>Settings</NeonText></View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Ionicons name="settings-outline" size={16} color={COLORS.neonCyan} />
+                            <NeonText size={14} color={COLORS.neonCyan}>Settings</NeonText>
+                        </View>
                     </TouchableOpacity>
                 </View>
 
@@ -178,30 +188,24 @@ const ProfileScreen = ({ navigation }) => {
                 <View style={styles.statsSection}>
                     <NeonText size={18} weight="bold" style={styles.sectionTitle}>Statistics</NeonText>
                     <View style={styles.statsGrid}>
-                        <View style={styles.statCard}>
-                            <NeonText size={32} weight="bold" color={COLORS.limeGlow}>
-                                {user.gamesPlayed || 0}
-                            </NeonText>
+                        <GlassView material="content" radius={16} style={styles.statCard}>
+                            <AnimatedNumber value={user.gamesPlayed || 0} size={32} weight="bold" color={COLORS.limeGlow} />
                             <NeonText size={12} color={COLORS.textMuted}>Games Played</NeonText>
-                        </View>
-                        <View style={styles.statCard}>
-                            <NeonText size={32} weight="bold" color={COLORS.neonCyan}>
-                                {user.gamesWon || 0}
-                            </NeonText>
+                        </GlassView>
+                        <GlassView material="content" radius={16} style={styles.statCard}>
+                            <AnimatedNumber value={user.gamesWon || 0} size={32} weight="bold" color={COLORS.neonCyan} />
                             <NeonText size={12} color={COLORS.textMuted}>Victories</NeonText>
-                        </View>
-                        <View style={styles.statCard}>
-                            <NeonText size={32} weight="bold" color={COLORS.hotPink}>
+                        </GlassView>
+                        <GlassView material="content" radius={16} style={styles.statCard}>
+                            <AnimatedNumber value={winRate} size={32} weight="bold" color={COLORS.hotPink}>
                                 {winRate}%
-                            </NeonText>
+                            </AnimatedNumber>
                             <NeonText size={12} color={COLORS.textMuted}>Win Rate</NeonText>
-                        </View>
-                        <View style={styles.statCard}>
-                            <NeonText size={32} weight="bold" color={COLORS.electricPurple}>
-                                {user.level || 1}
-                            </NeonText>
+                        </GlassView>
+                        <GlassView material="content" radius={16} style={styles.statCard}>
+                            <AnimatedNumber value={user.level || 1} size={32} weight="bold" color={COLORS.electricPurple} />
                             <NeonText size={12} color={COLORS.textMuted}>Level</NeonText>
-                        </View>
+                        </GlassView>
                     </View>
                 </View>
 
@@ -221,10 +225,13 @@ const ProfileScreen = ({ navigation }) => {
                         />
                     )}
                     <TouchableOpacity style={styles.leaderboardButton} onPress={() => navigation.navigate('Leaderboard')}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="trophy" size={16} color={COLORS.neonCyan} /><NeonText size={16} color={COLORS.neonCyan}>View Leaderboard</NeonText></View>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Ionicons name="trophy" size={16} color={COLORS.neonCyan} />
+                            <NeonText size={16} color={COLORS.neonCyan}>View Leaderboard</NeonText>
+                        </View>
                     </TouchableOpacity>
                     <NeonButton
-                        title={isGuest ? "CLEAR GUEST DATA" : "SIGN OUT"}
+                        title={isGuest ? 'CLEAR GUEST DATA' : 'SIGN OUT'}
                         variant="secondary"
                         onPress={handleLogout}
                         style={styles.logoutButton}
@@ -239,37 +246,50 @@ const getStyles = (COLORS) => StyleSheet.create({
     container: { flex: 1, paddingTop: 20, paddingHorizontal: 20 },
     header: { alignItems: 'center', marginBottom: 30 },
     avatarContainer: {
-        width: 120, height: 120, borderRadius: 60,
+        width: 120,
+        height: 120,
+        borderRadius: 60,
         backgroundColor: COLORS.surfaceLight,
-        justifyContent: 'center', alignItems: 'center',
-        borderWidth: 3, borderColor: COLORS.neonCyan,
-        marginBottom: 15
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderWidth: 3,
+        borderColor: COLORS.neonCyan,
+        marginBottom: 15,
     },
     username: { marginBottom: 5 },
     guestBadge: {
         backgroundColor: 'rgba(255, 87, 170, 0.2)',
-        paddingHorizontal: 12, paddingVertical: 4,
-        borderRadius: 12, marginTop: 5
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        borderRadius: 12,
+        marginTop: 5,
     },
     levelSection: { marginBottom: 30 },
     levelHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
     progressBar: {
-        height: 12, borderRadius: 6,
+        height: 12,
+        borderRadius: 6,
         backgroundColor: COLORS.surfaceLight,
-        overflow: 'hidden'
+        overflow: 'hidden',
     },
     progressFill: {
-        height: '100%', borderRadius: 6,
-        backgroundColor: COLORS.limeGlow
+        height: '100%',
+        borderRadius: 6,
+        backgroundColor: COLORS.limeGlow,
     },
     totalXp: { marginTop: 8, textAlign: 'right' },
     statsSection: { marginBottom: 30 },
     sectionTitle: { marginBottom: 15 },
     statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
     statCard: {
-        flex: 1, minWidth: '45%',
-        backgroundColor: 'rgba(255,255,255,0.05)',
-        borderRadius: 15, padding: 20, alignItems: 'center'
+        flex: 1,
+        minWidth: '45%',
+        backgroundColor: 'rgba(13, 19, 36, 0.84)',
+        borderRadius: 16,
+        padding: 20,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.1)',
     },
     detailedStats: { marginBottom: 30 },
     actions: { alignItems: 'center', marginTop: 20, marginBottom: 40 },

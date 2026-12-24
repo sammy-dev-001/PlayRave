@@ -2,12 +2,19 @@ import React, { useMemo, memo } from 'react';
 import { View, StyleSheet, Switch } from 'react-native';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
+import HapticService from '../../services/HapticService';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
 const SettingsToggle = ({ value, onValueChange, label, subtitle }) => {
     const { COLORS, theme } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS, isGlass), [COLORS, isGlass]);
+
+    const handleChange = (nextValue) => {
+        HapticService.selection();
+        onValueChange?.(nextValue);
+    };
+
     return (
         <GlassView material="content" radius={isGlass ? 18 : 14} style={styles.container}>
             <View style={styles.textBlock}>
@@ -22,7 +29,7 @@ const SettingsToggle = ({ value, onValueChange, label, subtitle }) => {
             </View>
             <Switch
                 value={value}
-                onValueChange={onValueChange}
+                onValueChange={handleChange}
                 trackColor={{ false: '#3e3e3e', true: COLORS.neonCyan }}
                 thumbColor={value ? COLORS.white : '#f4f3f4'}
                 ios_backgroundColor="#3e3e3e"

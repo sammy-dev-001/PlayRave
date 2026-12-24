@@ -1,11 +1,23 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Switch, TextInput, Alert, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    Platform,
+    StyleSheet,
+    Switch,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import NeonContainer from '../components/NeonContainer';
 import NeonText from '../components/NeonText';
 import GlassView from '../components/GlassView';
+import { AnimatedEntrance, TactilePressable } from '../components/MotionPrimitives';
+import SoundService from '../services/SoundService';
+import HapticService from '../services/HapticService';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -18,8 +30,63 @@ const THEME_ICON_MAP = {
 
 const SettingsScreen = ({ navigation }) => {
     const { user, isGuest, updateUsername, logout } = useAuth();
-    const [tempName, setTempName] = useState('');
+    const [draftName, setDraftName] = useState(user?.username || '');
+    const [nameSaved, setNameSaved] = useState(false);
     const [checkingUpdate, setCheckingUpdate] = useState(false);
+    const [soundEnabled, setSoundEnabled] = useState(!SoundService.getMuted());
+    const [vibrationEnabled, setVibrationEnabled] = useState(HapticService.getEnabled());
+    const savedTimerRef = useRef(null);
+
+    // Sync username field when auth hydrates or changes externally
+    useEffect(() => {
+        setDraftName(user?.username || '');
+    }, [user?.username]);
+
+    // Bidirectional live sync with global SoundService & HapticService
+    useEffect(() => {
+        SoundService.init();
+        HapticService.init();
+        const unsubSound = SoundService.subscribe(({ isMuted }) => {
+            setSoundEnabled(!isMuted);
+        });
+        const unsubHaptics = HapticService.subscribe((enabled) => {
+            setVibrationEnabled(Boolean(enabled));
+        });
+        return () => {
+            unsubSound();
+            unsubHaptics();
+            if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        };
+    }, []);
+
+    const handleSaveUsername = async () => {
+        const trimmed = draftName.trim();
+        if (!trimmed || trimmed === user?.username) return;
+        HapticService.selection();
+        await updateUsername(trimmed);
+        setNameSaved(true);
+        if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = setTimeout(() => setNameSaved(false), 2000);
+    };
+
+    const handleToggleSound = async (value) => {
+        HapticService.selection();
+        setSoundEnabled(value);
+        await SoundService.setMuted(!value);
+        updateGameSettings('general', { soundEnabled: value });
+        if (value) {
+            SoundService.playButtonClick();
+        }
+    };
+
+    const handleToggleVibration = (value) => {
+        setVibrationEnabled(value);
+        HapticService.setEnabled(value);
+        updateGameSettings('general', { vibrationEnabled: value });
+        if (value) {
+            HapticService.buttonTap();
+        }
+    };
 
     const handleCheckForUpdate = async () => {
         if (Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) {
@@ -53,11 +120,14 @@ const SettingsScreen = ({ navigation }) => {
         availableThemes,
         gameSettings,
         updateGameSettings,
-        COLORS
+        COLORS,
     } = useTheme();
     const isGlass = Boolean(theme?.isGlass);
     const isLight = theme?.id === 'cyber';
     const mutedLabelColor = (isGlass || isLight) ? COLORS.textMuted : '#888';
+
+    const trimmedDraft = draftName.trim();
+    const isNameDirty = Boolean(trimmedDraft && trimmedDraft !== (user?.username || ''));
 
     const timerOptions = [
         { label: 'Unlimited', value: 0 },
@@ -68,6 +138,7 @@ const SettingsScreen = ({ navigation }) => {
     ];
 
     const handleTimerChange = (gameType, value) => {
+        HapticService.selection();
         updateGameSettings(gameType, { turnTimer: value });
     };
 
@@ -77,18 +148,24 @@ const SettingsScreen = ({ navigation }) => {
         const iconColor = isSelected ? theme.colors.primary : theme.colors.textPrimary;
 
         return (
-            <TouchableOpacity
+            <TactilePressable
                 key={themeOption.id}
+                scaleTo={0.975}
+                haptic="selection"
+                glassHighlight={isGlass}
+                highlightRadius={12}
                 style={[
                     styles.themeOption,
                     {
                         borderColor: isSelected
                             ? theme.colors.primary
                             : (isLight ? 'rgba(15, 23, 42, 0.16)' : isGlass ? COLORS.borderDefault : '#333'),
-                        backgroundColor: isSelected ? `${theme.colors.primary}20` : 'transparent'
-                    }
+                        backgroundColor: isSelected ? `${theme.colors.primary}20` : 'transparent',
+                    },
                 ]}
+                contentStyle={styles.themeOptionInner}
                 onPress={() => setTheme(themeOption.id)}
+                accessibilityLabel={`Select ${themeOption.name} theme`}
             >
                 <View
                     style={[
@@ -109,7 +186,7 @@ const SettingsScreen = ({ navigation }) => {
                 {isSelected && (
                     <Ionicons name="checkmark-circle" size={20} color={theme.colors.primary} />
                 )}
-            </TouchableOpacity>
+            </TactilePressable>
         );
     };
 
@@ -120,19 +197,22 @@ const SettingsScreen = ({ navigation }) => {
             <View style={styles.settingSection}>
                 <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>{label}</NeonText>
                 <View style={styles.timerOptions}>
-                    {timerOptions.map(option => (
-                        <TouchableOpacity
+                    {timerOptions.map((option) => (
+                        <TactilePressable
                             key={option.value}
+                            scaleTo={0.93}
+                            haptic="selection"
                             style={[
                                 styles.timerOption,
                                 isGlass && { borderColor: COLORS.borderDefault, backgroundColor: 'rgba(255,255,255,0.06)' },
                                 isLight && { borderColor: 'rgba(15, 23, 42, 0.2)', backgroundColor: 'rgba(15, 23, 42, 0.04)' },
                                 currentValue === option.value && {
                                     backgroundColor: theme.colors.primary,
-                                    borderColor: theme.colors.primary
-                                }
+                                    borderColor: theme.colors.primary,
+                                },
                             ]}
                             onPress={() => handleTimerChange(gameType, option.value)}
+                            accessibilityLabel={`${label}: ${option.label}`}
                         >
                             <NeonText
                                 size={12}
@@ -140,7 +220,7 @@ const SettingsScreen = ({ navigation }) => {
                             >
                                 {option.label}
                             </NeonText>
-                        </TouchableOpacity>
+                        </TactilePressable>
                     ))}
                 </View>
             </View>
@@ -150,196 +230,248 @@ const SettingsScreen = ({ navigation }) => {
     return (
         <NeonContainer showBackButton scrollable>
             <View style={styles.container}>
-                <NeonText size={28} weight="bold" glow style={styles.title}>
-                    Settings
-                </NeonText>
+                <AnimatedEntrance delay={0} distance={8}>
+                    <NeonText size={28} weight="bold" glow={!isGlass} style={styles.title}>
+                        Settings
+                    </NeonText>
+                </AnimatedEntrance>
 
                 {/* Profile Section */}
-                <GlassView
-                    material="content"
-                    radius={isGlass ? 20 : 16}
-                    style={[styles.section, isLight && styles.lightSection]}
-                >
-                    <View style={styles.sectionHeaderRow}>
-                        <Ionicons name="person-outline" size={18} color={theme.colors.primary} />
-                        <NeonText size={18} weight="bold">Profile</NeonText>
-                    </View>
-                    <View style={styles.settingSection}>
-                        <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>Username</NeonText>
-                        <TextInput
-                            nativeID="settings-username"
-                            accessibilityLabel="Username"
-                            style={[
-                                styles.input,
-                                { color: theme.colors.textPrimary },
-                                isGlass && {
-                                    backgroundColor: 'rgba(255,255,255,0.08)',
-                                    borderColor: COLORS.borderDefault,
-                                    borderRadius: 12,
-                                },
-                                isLight && {
-                                    backgroundColor: '#FFFFFF',
-                                    borderColor: 'rgba(15, 23, 42, 0.22)',
-                                    borderRadius: 12,
-                                },
-                            ]}
-                            value={tempName || user?.username}
-                            onChangeText={setTempName}
-                            onEndEditing={() => {
-                                if (tempName && tempName.trim() !== user?.username) {
-                                    updateUsername(tempName.trim());
-                                    setTempName('');
-                                }
-                            }}
-                            placeholder="Enter Name"
-                            placeholderTextColor={(isGlass || isLight) ? COLORS.textMuted : '#555'}
-                        />
-                    </View>
-                    {isGuest && (
-                        <TouchableOpacity
-                            style={styles.resetButton}
-                            onPress={() => {
-                                Alert.alert("Reset Data?", "This will clear all stats and progress.", [
-                                    { text: "Cancel" },
-                                    {
-                                        text: "Reset", style: 'destructive', onPress: async () => {
-                                            await logout();
-                                            navigation.navigate('Auth');
-                                        }
-                                    }
-                                ]);
-                            }}
-                        >
-                            <View style={styles.inlineIconRow}>
-                                <Ionicons name="warning-outline" size={16} color={COLORS.hotPink} />
-                                <NeonText size={14} color={COLORS.hotPink}>Reset Data</NeonText>
+                <AnimatedEntrance delay={40} distance={10}>
+                    <GlassView
+                        material="content"
+                        radius={isGlass ? 20 : 16}
+                        style={[styles.section, isLight && styles.lightSection]}
+                    >
+                        <View style={styles.sectionHeaderRow}>
+                            <Ionicons name="person-outline" size={18} color={theme.colors.primary} />
+                            <NeonText size={18} weight="bold">Profile</NeonText>
+                        </View>
+                        <View style={styles.settingSection}>
+                            <View style={styles.labelRow}>
+                                <NeonText size={14} color={mutedLabelColor}>Username</NeonText>
+                                {nameSaved && (
+                                    <NeonText size={12} weight="bold" color={COLORS.success || '#34D399'}>
+                                        Saved ✓
+                                    </NeonText>
+                                )}
                             </View>
-                        </TouchableOpacity>
-                    )}
-                </GlassView>
+                            <View style={styles.nameRow}>
+                                <TextInput
+                                    nativeID="settings-username"
+                                    accessibilityLabel="Username"
+                                    style={[
+                                        styles.input,
+                                        styles.nameInput,
+                                        { color: theme.colors.textPrimary },
+                                        isGlass && {
+                                            backgroundColor: 'rgba(255,255,255,0.08)',
+                                            borderColor: COLORS.borderDefault,
+                                            borderRadius: 12,
+                                        },
+                                        isLight && {
+                                            backgroundColor: '#FFFFFF',
+                                            borderColor: 'rgba(15, 23, 42, 0.22)',
+                                            borderRadius: 12,
+                                        },
+                                    ]}
+                                    value={draftName}
+                                    onChangeText={(text) => {
+                                        setDraftName(text);
+                                        if (nameSaved) setNameSaved(false);
+                                    }}
+                                    onEndEditing={handleSaveUsername}
+                                    onSubmitEditing={handleSaveUsername}
+                                    returnKeyType="done"
+                                    maxLength={20}
+                                    placeholder="Enter Name"
+                                    placeholderTextColor={(isGlass || isLight) ? COLORS.textMuted : '#555'}
+                                />
+                                {isNameDirty && (
+                                    <TactilePressable
+                                        onPress={handleSaveUsername}
+                                        scaleTo={0.93}
+                                        haptic="light"
+                                        style={[styles.saveBtn, { backgroundColor: theme.colors.primary }]}
+                                        accessibilityLabel="Save username"
+                                    >
+                                        <NeonText size={13} weight="bold" color={COLORS.onAccent}>
+                                            Save
+                                        </NeonText>
+                                    </TactilePressable>
+                                )}
+                            </View>
+                        </View>
+                        {isGuest && (
+                            <TactilePressable
+                                scaleTo={0.97}
+                                haptic="medium"
+                                style={styles.resetButton}
+                                onPress={() => {
+                                    Alert.alert('Reset Data?', 'This will clear all stats and progress.', [
+                                        { text: 'Cancel' },
+                                        {
+                                            text: 'Reset',
+                                            style: 'destructive',
+                                            onPress: async () => {
+                                                await logout();
+                                                navigation.navigate('Auth');
+                                            },
+                                        },
+                                    ]);
+                                }}
+                            >
+                                <View style={styles.inlineIconRow}>
+                                    <Ionicons name="warning-outline" size={16} color={COLORS.hotPink} />
+                                    <NeonText size={14} color={COLORS.hotPink}>Reset Data</NeonText>
+                                </View>
+                            </TactilePressable>
+                        )}
+                    </GlassView>
+                </AnimatedEntrance>
 
                 {/* Theme Section */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
-                    <View style={styles.sectionHeaderRow}>
-                        <Ionicons name="color-palette-outline" size={18} color={theme.colors.primary} />
-                        <NeonText size={18} weight="bold">Theme</NeonText>
-                    </View>
-                    <View style={styles.themeGrid}>
-                        {availableThemes.map(renderThemeOption)}
-                    </View>
-                </GlassView>
+                <AnimatedEntrance delay={80} distance={10}>
+                    <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                        <View style={styles.sectionHeaderRow}>
+                            <Ionicons name="color-palette-outline" size={18} color={theme.colors.primary} />
+                            <NeonText size={18} weight="bold">Theme</NeonText>
+                        </View>
+                        <View style={styles.themeGrid}>
+                            {availableThemes.map(renderThemeOption)}
+                        </View>
+                    </GlassView>
+                </AnimatedEntrance>
 
                 {/* Game Timers Section */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
-                    <View style={styles.sectionHeaderRow}>
-                        <Ionicons name="timer-outline" size={18} color={theme.colors.primary} />
-                        <NeonText size={18} weight="bold">Turn Timers</NeonText>
-                    </View>
-
-                    {renderTimerSelector('scrabble', 'Scrabble Turn Timer')}
-                    {renderTimerSelector('truthOrDare', 'Truth or Dare Timer')}
-
-                    <View style={styles.settingSection}>
-                        <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>
-                            Trivia Question Timer
-                        </NeonText>
-                        <View style={styles.timerOptions}>
-                            {[10, 15, 20, 30].map(seconds => (
-                                <TouchableOpacity
-                                    key={seconds}
-                                    style={[
-                                        styles.timerOption,
-                                        isGlass && { borderColor: COLORS.borderDefault, backgroundColor: 'rgba(255,255,255,0.06)' },
-                                        isLight && { borderColor: 'rgba(15, 23, 42, 0.2)', backgroundColor: 'rgba(15, 23, 42, 0.04)' },
-                                        gameSettings.trivia?.questionTimer === seconds && {
-                                            backgroundColor: theme.colors.primary,
-                                            borderColor: theme.colors.primary
-                                        }
-                                    ]}
-                                    onPress={() => updateGameSettings('trivia', { questionTimer: seconds })}
-                                >
-                                    <NeonText
-                                        size={12}
-                                        color={gameSettings.trivia?.questionTimer === seconds ? COLORS.onAccent : theme.colors.textPrimary}
-                                    >
-                                        {seconds}s
-                                    </NeonText>
-                                </TouchableOpacity>
-                            ))}
+                <AnimatedEntrance delay={120} distance={10}>
+                    <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                        <View style={styles.sectionHeaderRow}>
+                            <Ionicons name="timer-outline" size={18} color={theme.colors.primary} />
+                            <NeonText size={18} weight="bold">Turn Timers</NeonText>
                         </View>
-                    </View>
-                </GlassView>
+
+                        {renderTimerSelector('scrabble', 'Scrabble Turn Timer')}
+                        {renderTimerSelector('truthOrDare', 'Truth or Dare Timer')}
+
+                        <View style={styles.settingSection}>
+                            <NeonText size={14} color={mutedLabelColor} style={styles.settingLabel}>
+                                Trivia Question Timer
+                            </NeonText>
+                            <View style={styles.timerOptions}>
+                                {[10, 15, 20, 30].map((seconds) => (
+                                    <TactilePressable
+                                        key={seconds}
+                                        scaleTo={0.93}
+                                        haptic="selection"
+                                        style={[
+                                            styles.timerOption,
+                                            isGlass && { borderColor: COLORS.borderDefault, backgroundColor: 'rgba(255,255,255,0.06)' },
+                                            isLight && { borderColor: 'rgba(15, 23, 42, 0.2)', backgroundColor: 'rgba(15, 23, 42, 0.04)' },
+                                            gameSettings.trivia?.questionTimer === seconds && {
+                                                backgroundColor: theme.colors.primary,
+                                                borderColor: theme.colors.primary,
+                                            },
+                                        ]}
+                                        onPress={() => {
+                                            HapticService.selection();
+                                            updateGameSettings('trivia', { questionTimer: seconds });
+                                        }}
+                                        accessibilityLabel={`Trivia Question Timer: ${seconds} seconds`}
+                                    >
+                                        <NeonText
+                                            size={12}
+                                            color={gameSettings.trivia?.questionTimer === seconds ? COLORS.onAccent : theme.colors.textPrimary}
+                                        >
+                                            {seconds}s
+                                        </NeonText>
+                                    </TactilePressable>
+                                ))}
+                            </View>
+                        </View>
+                    </GlassView>
+                </AnimatedEntrance>
 
                 {/* General Settings */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
-                    <View style={styles.sectionHeaderRow}>
-                        <Ionicons name="settings-outline" size={18} color={theme.colors.primary} />
-                        <NeonText size={18} weight="bold">General</NeonText>
-                    </View>
+                <AnimatedEntrance delay={160} distance={10}>
+                    <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                        <View style={styles.sectionHeaderRow}>
+                            <Ionicons name="settings-outline" size={18} color={theme.colors.primary} />
+                            <NeonText size={18} weight="bold">General</NeonText>
+                        </View>
 
-                    <View style={styles.toggleRow}>
-                        <NeonText size={14}>Sound Effects</NeonText>
-                        <Switch
-                            value={gameSettings.general?.soundEnabled ?? true}
-                            onValueChange={(value) => updateGameSettings('general', { soundEnabled: value })}
-                            trackColor={{ false: '#333', true: theme.colors.primary }}
-                            thumbColor="#fff"
-                        />
-                    </View>
+                        <View style={styles.toggleRow}>
+                            <NeonText size={14}>Sound Effects</NeonText>
+                            <Switch
+                                value={soundEnabled}
+                                onValueChange={handleToggleSound}
+                                trackColor={{ false: '#333', true: theme.colors.primary }}
+                                thumbColor="#fff"
+                            />
+                        </View>
 
-                    <View style={styles.toggleRow}>
-                        <NeonText size={14}>Vibration</NeonText>
-                        <Switch
-                            value={gameSettings.general?.vibrationEnabled ?? true}
-                            onValueChange={(value) => updateGameSettings('general', { vibrationEnabled: value })}
-                            trackColor={{ false: '#333', true: theme.colors.primary }}
-                            thumbColor="#fff"
-                        />
-                    </View>
-                </GlassView>
+                        <View style={[styles.toggleRow, styles.lastToggleRow]}>
+                            <NeonText size={14}>Vibration</NeonText>
+                            <Switch
+                                value={vibrationEnabled}
+                                onValueChange={handleToggleVibration}
+                                trackColor={{ false: '#333', true: theme.colors.primary }}
+                                thumbColor="#fff"
+                            />
+                        </View>
+                    </GlassView>
+                </AnimatedEntrance>
 
                 {/* App & Updates */}
-                <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
-                    <View style={styles.sectionHeaderRow}>
-                        <Ionicons name="phone-portrait-outline" size={18} color={theme.colors.primary} />
-                        <NeonText size={18} weight="bold">App & Updates</NeonText>
-                    </View>
-                    <View style={styles.metaRow}>
-                        <NeonText size={13} color={mutedLabelColor}>Version / Runtime</NeonText>
-                        <NeonText size={13}>
-                            {Constants.expoConfig?.version || '1.0.1'} (runtime {Updates.runtimeVersion || 'dev'})
-                        </NeonText>
-                    </View>
-                    <View style={styles.metaRow}>
-                        <NeonText size={13} color={mutedLabelColor}>Channel</NeonText>
-                        <NeonText size={13}>
-                            {Updates.channel || 'local'} ({Updates.isEmbeddedLaunch ? 'Embedded APK' : 'OTA Live'})
-                        </NeonText>
-                    </View>
-                    <View style={styles.metaColumn}>
-                        <NeonText size={13} color={mutedLabelColor}>Active Update ID</NeonText>
-                        <NeonText size={12} color={theme.colors.primary} selectable style={styles.updateIdText}>
-                            {Updates.updateId || 'Embedded build (no OTA applied yet)'}
-                        </NeonText>
-                    </View>
-                    {Platform.OS !== 'web' && (
-                        <TouchableOpacity
-                            style={[
-                                styles.updateButton,
-                                { borderColor: theme.colors.primary }
-                            ]}
-                            disabled={checkingUpdate}
-                            onPress={handleCheckForUpdate}
-                        >
-                            <View style={styles.inlineIconRow}>
-                                <Ionicons name="cloud-download-outline" size={16} color={theme.colors.primary} />
-                                <NeonText size={14} weight="bold" color={theme.colors.primary}>
-                                    {checkingUpdate ? 'Checking & Downloading...' : 'Check for Updates'}
-                                </NeonText>
-                            </View>
-                        </TouchableOpacity>
-                    )}
-                </GlassView>
+                <AnimatedEntrance delay={200} distance={10}>
+                    <GlassView material="content" radius={isGlass ? 20 : 16} style={[styles.section, isLight && styles.lightSection]}>
+                        <View style={styles.sectionHeaderRow}>
+                            <Ionicons name="phone-portrait-outline" size={18} color={theme.colors.primary} />
+                            <NeonText size={18} weight="bold">App & Updates</NeonText>
+                        </View>
+                        <View style={styles.metaRow}>
+                            <NeonText size={13} color={mutedLabelColor}>Version / Runtime</NeonText>
+                            <NeonText size={13}>
+                                {Constants.expoConfig?.version || '1.0.1'} (runtime {Updates.runtimeVersion || 'dev'})
+                            </NeonText>
+                        </View>
+                        <View style={styles.metaRow}>
+                            <NeonText size={13} color={mutedLabelColor}>Channel</NeonText>
+                            <NeonText size={13}>
+                                {Updates.channel || 'local'} ({Updates.isEmbeddedLaunch ? 'Embedded APK' : 'OTA Live'})
+                            </NeonText>
+                        </View>
+                        <View style={styles.metaColumn}>
+                            <NeonText size={13} color={mutedLabelColor}>Active Update ID</NeonText>
+                            <NeonText size={12} color={theme.colors.primary} selectable style={styles.updateIdText}>
+                                {Updates.updateId || 'Embedded build (no OTA applied yet)'}
+                            </NeonText>
+                        </View>
+                        {Platform.OS !== 'web' && (
+                            <TouchableOpacity
+                                style={[
+                                    styles.updateButton,
+                                    { borderColor: theme.colors.primary },
+                                    checkingUpdate && styles.updateButtonDisabled,
+                                ]}
+                                disabled={checkingUpdate}
+                                onPress={handleCheckForUpdate}
+                                activeOpacity={0.8}
+                            >
+                                <View style={styles.inlineIconRow}>
+                                    {checkingUpdate ? (
+                                        <ActivityIndicator size="small" color={theme.colors.primary} />
+                                    ) : (
+                                        <Ionicons name="cloud-download-outline" size={16} color={theme.colors.primary} />
+                                    )}
+                                    <NeonText size={14} weight="bold" color={theme.colors.primary}>
+                                        {checkingUpdate ? 'Checking & Downloading...' : 'Check for Updates'}
+                                    </NeonText>
+                                </View>
+                            </TouchableOpacity>
+                        )}
+                    </GlassView>
+                </AnimatedEntrance>
 
                 {/* Info */}
                 <View style={styles.infoSection}>
@@ -388,12 +520,14 @@ const styles = StyleSheet.create({
         gap: 10,
     },
     themeOption: {
+        borderRadius: 12,
+        borderWidth: 1.5,
+    },
+    themeOptionInner: {
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: 13,
         paddingHorizontal: 14,
-        borderRadius: 12,
-        borderWidth: 1.5,
         gap: 12,
     },
     themeIconBadge: {
@@ -412,6 +546,27 @@ const styles = StyleSheet.create({
     },
     settingLabel: {
         marginBottom: 10,
+    },
+    labelRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    nameRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    nameInput: {
+        flex: 1,
+    },
+    saveBtn: {
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     timerOptions: {
         flexDirection: 'row',
@@ -433,6 +588,9 @@ const styles = StyleSheet.create({
         paddingVertical: 12,
         borderBottomWidth: 1,
         borderBottomColor: 'rgba(255,255,255,0.1)',
+    },
+    lastToggleRow: {
+        borderBottomWidth: 0,
     },
     infoSection: {
         alignItems: 'center',
@@ -483,6 +641,9 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         alignItems: 'center',
         backgroundColor: 'rgba(0, 240, 255, 0.08)',
+    },
+    updateButtonDisabled: {
+        opacity: 0.6,
     },
 });
 

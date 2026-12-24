@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { TouchableOpacity, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SoundService from '../services/SoundService';
 import { useThemeVisuals } from '../context/ThemeContext';
 import GlassView from './GlassView';
+import ConnectionStatusDot from './ConnectionStatusDot';
+import { TactilePressable } from './MotionPrimitives';
 
 const MuteButton = ({ style }) => {
     const { COLORS, theme } = useThemeVisuals();
@@ -15,35 +17,34 @@ const MuteButton = ({ style }) => {
     const [isMusicMuted, setIsMusicMuted] = useState(SoundService.getMusicMuted());
 
     useEffect(() => {
-        let mounted = true;
-        SoundService.init().then(() => {
-            if (!mounted) return;
-            setIsSoundMuted(SoundService.getMuted());
-            setIsMusicMuted(SoundService.getMusicMuted());
+        SoundService.init();
+        const unsubscribe = SoundService.subscribe(({ isMuted, isMusicMuted: musicMuted }) => {
+            setIsSoundMuted(isMuted);
+            setIsMusicMuted(musicMuted);
         });
-        return () => {
-            mounted = false;
-        };
+        return unsubscribe;
     }, []);
 
     const handleToggleSound = async () => {
-        const newMuted = await SoundService.toggleMute();
-        setIsSoundMuted(newMuted);
+        await SoundService.toggleMute();
     };
 
     const handleToggleMusic = async () => {
-        const newMuted = await SoundService.toggleMusicMute();
-        setIsMusicMuted(newMuted);
+        await SoundService.toggleMusicMute();
     };
 
     if (isGlass) {
         return (
             <View style={[styles.glassOuter, style]}>
+                <ConnectionStatusDot />
                 <GlassView material="navigation" radius={21} style={styles.glassPill}>
-                    <TouchableOpacity
+                    <TactilePressable
                         style={styles.glassIconBtn}
                         onPress={handleToggleSound}
-                        activeOpacity={0.7}
+                        scaleTo={0.88}
+                        haptic="selection"
+                        glassHighlight
+                        highlightRadius={18}
                         accessibilityLabel={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
                     >
                         <Ionicons
@@ -51,12 +52,15 @@ const MuteButton = ({ style }) => {
                             size={19}
                             color={isSoundMuted ? COLORS.textDarkMuted : COLORS.limeGlow}
                         />
-                    </TouchableOpacity>
+                    </TactilePressable>
                     <View style={styles.divider} />
-                    <TouchableOpacity
+                    <TactilePressable
                         style={styles.glassIconBtn}
                         onPress={handleToggleMusic}
-                        activeOpacity={0.7}
+                        scaleTo={0.88}
+                        haptic="selection"
+                        glassHighlight
+                        highlightRadius={18}
                         accessibilityLabel={isMusicMuted ? 'Unmute music' : 'Mute music'}
                     >
                         <Ionicons
@@ -64,7 +68,7 @@ const MuteButton = ({ style }) => {
                             size={19}
                             color={isMusicMuted ? COLORS.textDarkMuted : COLORS.secondary}
                         />
-                    </TouchableOpacity>
+                    </TactilePressable>
                 </GlassView>
             </View>
         );
@@ -72,31 +76,37 @@ const MuteButton = ({ style }) => {
 
     return (
         <View style={[styles.container, style]}>
+            <ConnectionStatusDot />
+
             {/* Sound Effects Toggle */}
-            <TouchableOpacity
+            <TactilePressable
                 style={styles.button}
                 onPress={handleToggleSound}
-                activeOpacity={0.7}
+                scaleTo={0.88}
+                haptic="selection"
+                accessibilityLabel={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
             >
                 <Ionicons
                     name={isSoundMuted ? 'volume-mute' : 'volume-high'}
                     size={20}
                     color={isSoundMuted ? COLORS.textDarkMuted : COLORS.limeGlow}
                 />
-            </TouchableOpacity>
+            </TactilePressable>
 
             {/* Music Toggle */}
-            <TouchableOpacity
+            <TactilePressable
                 style={styles.button}
                 onPress={handleToggleMusic}
-                activeOpacity={0.7}
+                scaleTo={0.88}
+                haptic="selection"
+                accessibilityLabel={isMusicMuted ? 'Unmute music' : 'Mute music'}
             >
                 <Ionicons
                     name={isMusicMuted ? 'musical-note' : 'musical-notes'}
                     size={20}
                     color={isMusicMuted ? COLORS.textDarkMuted : COLORS.neonCyan}
                 />
-            </TouchableOpacity>
+            </TactilePressable>
         </View>
     );
 };
@@ -107,6 +117,7 @@ const getStyles = (COLORS, insets) => StyleSheet.create({
         top: Math.max(10, insets.top + 10),
         right: 20,
         flexDirection: 'row',
+        alignItems: 'center',
         gap: 8,
         zIndex: 100,
     },
@@ -121,6 +132,9 @@ const getStyles = (COLORS, insets) => StyleSheet.create({
         position: 'absolute',
         top: Math.max(10, insets.top + 10),
         right: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
         zIndex: 100,
     },
     glassPill: {

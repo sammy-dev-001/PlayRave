@@ -12,7 +12,6 @@ import { Righteous_400Regular } from '@expo-google-fonts/righteous';
 import { Orbitron_400Regular, Orbitron_700Bold } from '@expo-google-fonts/orbitron';
 import SocketService from './src/services/socket';
 import AppNavigator from './src/navigation/AppNavigator';
-import OfflineIndicator from './src/components/OfflineIndicator';
 import ErrorToast from './src/components/ErrorToast';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import HapticService from './src/services/HapticService';
@@ -82,7 +81,6 @@ const AppContent = () => {
       <OTAUpdateManager>
         <AppNavigator />
         <ErrorToast />
-        <OfflineIndicator />
         <StatusBar style="light" />
       </OTAUpdateManager>
     </View>

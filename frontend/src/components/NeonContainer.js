@@ -1,5 +1,14 @@
-import React, { useMemo } from 'react';
-import { View, StyleSheet, Platform, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import {
+    Animated,
+    Easing,
+    View,
+    StyleSheet,
+    Platform,
+    StatusBar,
+    ScrollView,
+    useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeVisuals } from '../context/ThemeContext';
 import ThemeBackground from './ThemeBackground';
@@ -15,11 +24,39 @@ const NeonContainer = ({
     onBackPress = null,
     scrollable = false,
     hideBackground = false,
+    disableEntrance = false,
 }) => {
-    const { theme, COLORS } = useThemeVisuals();
+    const { theme, COLORS, reduceMotion } = useThemeVisuals();
     const insets = useSafeAreaInsets();
     const { width: screenWidth } = useWindowDimensions();
     const styles = useMemo(() => getStyles(COLORS, theme, insets), [COLORS, theme, insets]);
+    const shouldAnimate = !reduceMotion && !disableEntrance;
+    const entranceOpacity = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
+    const entranceY = useRef(new Animated.Value(shouldAnimate ? 8 : 0)).current;
+
+    useEffect(() => {
+        if (!shouldAnimate) {
+            entranceOpacity.setValue(1);
+            entranceY.setValue(0);
+            return undefined;
+        }
+        const anim = Animated.parallel([
+            Animated.timing(entranceOpacity, {
+                toValue: 1,
+                duration: 190,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: Platform.OS !== 'web',
+            }),
+            Animated.timing(entranceY, {
+                toValue: 0,
+                duration: 190,
+                easing: Easing.out(Easing.cubic),
+                useNativeDriver: Platform.OS !== 'web',
+            }),
+        ]);
+        anim.start();
+        return () => anim.stop();
+    }, [shouldAnimate, entranceOpacity, entranceY]);
 
     // Responsive padding
     const getPadding = () => {
@@ -80,7 +117,21 @@ const NeonContainer = ({
             {showBackButton && <BackButton onPress={onBackPress} />}
             {showMuteButton && <MuteButton />}
             <View style={styles.safeArea}>
-                {content}
+                {shouldAnimate ? (
+                    <Animated.View
+                        style={[
+                            styles.entranceWrap,
+                            {
+                                opacity: entranceOpacity,
+                                transform: [{ translateY: entranceY }],
+                            },
+                        ]}
+                    >
+                        {content}
+                    </Animated.View>
+                ) : (
+                    content
+                )}
             </View>
             {overlayChildren}
         </View>
@@ -105,6 +156,10 @@ const getStyles = (COLORS, theme, insets) => StyleSheet.create({
         paddingBottom: insets.bottom,
         paddingLeft: insets.left,
         paddingRight: insets.right,
+    },
+    entranceWrap: {
+        flex: 1,
+        minHeight: 0,
     },
     scrollView: {
         flex: 1,

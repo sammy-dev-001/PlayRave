@@ -1,60 +1,74 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-    View, StyleSheet, TouchableOpacity, ScrollView,
-    Platform
+    View, StyleSheet, ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from './NeonText';
+import GlassView from './GlassView';
+import { TactilePressable } from './MotionPrimitives';
 import SocketService from '../services/socket';
-import { useTheme } from '../context/ThemeContext';
+import SoundService from '../services/SoundService';
+import HapticService from '../services/HapticService';
+import { useThemeVisuals } from '../context/ThemeContext';
 
-// Sound definitions with web-compatible audio
+// Sound definitions mapped to bundled CC0 local audio assets in SoundService
 const SOUNDS = {
-    airhorn: { icon: 'megaphone', name: 'Airhorn', file: 'airhorn.mp3' },
-    buzzer: { icon: 'close-circle', name: 'Buzzer', file: 'buzzer.mp3' },
-    applause: { icon: 'hand-left', name: 'Applause', file: 'applause.mp3' },
-    drumroll: { icon: 'musical-notes', name: 'Drumroll', file: 'drumroll.mp3' },
-    tada: { icon: 'ribbon', name: 'Ta-da!', file: 'tada.mp3' },
-    sad: { icon: 'sad', name: 'Sad Trombone', file: 'sad.mp3' },
-    laugh: { icon: 'happy', name: 'Laugh', file: 'laugh.mp3' },
-    wow: { icon: 'eye', name: 'Wow', file: 'wow.mp3' },
+    airhorn: { icon: 'megaphone', name: 'Airhorn', sfx: 'gameStart' },
+    buzzer: { icon: 'close-circle', name: 'Buzzer', sfx: 'wrong' },
+    applause: { icon: 'hand-left', name: 'Applause', sfx: 'winner' },
+    drumroll: { icon: 'musical-notes', name: 'Drumroll', sfx: 'countdown' },
+    tada: { icon: 'ribbon', name: 'Ta-da!', sfx: 'correct' },
+    sad: { icon: 'sad', name: 'Sad Trombone', sfx: 'elimination' },
+    laugh: { icon: 'happy', name: 'Laugh', sfx: 'buttonClick' },
+    wow: { icon: 'eye', name: 'Wow', sfx: 'correct' },
 };
 
 // Soundboard button component
 const SoundButton = ({ sound, onPress, disabled }) => {
-    const { COLORS } = useTheme();
+    const { COLORS } = useThemeVisuals();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     return (
-        <TouchableOpacity
-        style={[styles.soundButton, disabled && styles.disabled]}
-        onPress={onPress}
-        disabled={disabled}
-    >
-        <Ionicons name={sound.icon} size={24} color={COLORS.neonCyan} />
-        <NeonText size={10} color={COLORS.textMuted}>{sound.name}</NeonText>
-        </TouchableOpacity>
+        <TactilePressable
+            style={[styles.soundButton, disabled && styles.disabled]}
+            contentStyle={styles.soundButtonInner}
+            onPress={onPress}
+            disabled={disabled}
+            scaleTo={0.91}
+            haptic="light"
+            accessibilityLabel={`Play ${sound.name}`}
+        >
+            <Ionicons name={sound.icon} size={22} color={COLORS.neonCyan} />
+            <NeonText size={10} color={COLORS.textMuted}>{sound.name}</NeonText>
+        </TactilePressable>
     );
 };
 
 // Main Soundboard component
 const Soundboard = ({ roomId, playerName, visible = true }) => {
-    const { COLORS } = useTheme();
+    const { COLORS, theme } = useThemeVisuals();
+    const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
     const [expanded, setExpanded] = useState(false);
     const [cooldown, setCooldown] = useState(false);
-    const [lastPlayed, setLastPlayed] = useState(null);
+    const cooldownTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+        };
+    }, []);
 
     const playSound = (soundId) => {
         if (cooldown) return;
 
         SocketService.emit('play-sound', { roomId, soundId, playerName });
         setCooldown(true);
-        setLastPlayed(soundId);
 
-        // Play locally too
+        // Play real bundled sound locally
         playSoundLocally(soundId);
 
-        setTimeout(() => setCooldown(false), 2000);
+        if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = setTimeout(() => setCooldown(false), 1600);
     };
 
     if (!visible) return null;
@@ -62,12 +76,21 @@ const Soundboard = ({ roomId, playerName, visible = true }) => {
     return (
         <View style={styles.container}>
             {expanded ? (
-                <View style={styles.soundboardPanel}>
+                <GlassView material="sheet" radius={18} style={styles.soundboardPanel}>
                     <View style={styles.header}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="volume-high" size={16} color={COLORS.neonCyan} /><NeonText size={14} weight="bold" color={COLORS.neonCyan}>SOUNDBOARD</NeonText></View>
-                        <TouchableOpacity onPress={() => setExpanded(false)}>
+                        <View style={styles.headerTitle}>
+                            <Ionicons name="volume-high" size={16} color={COLORS.neonCyan} />
+                            <NeonText size={14} weight="bold" color={COLORS.neonCyan}>SOUNDBOARD</NeonText>
+                        </View>
+                        <TactilePressable
+                            onPress={() => setExpanded(false)}
+                            scaleTo={0.86}
+                            haptic="selection"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            accessibilityLabel="Close soundboard"
+                        >
                             <Ionicons name="close" size={22} color={COLORS.white} />
-                        </TouchableOpacity>
+                        </TactilePressable>
                     </View>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                         <View style={styles.soundGrid}>
@@ -81,14 +104,20 @@ const Soundboard = ({ roomId, playerName, visible = true }) => {
                             ))}
                         </View>
                     </ScrollView>
-                </View>
+                </GlassView>
             ) : (
-                <TouchableOpacity
-                    style={styles.toggleButton}
+                <TactilePressable
+                    scaleTo={0.9}
+                    haptic="light"
+                    glassHighlight={isGlass}
+                    highlightRadius={25}
                     onPress={() => setExpanded(true)}
+                    accessibilityLabel="Open soundboard"
                 >
-                    <Ionicons name="volume-high" size={22} color={COLORS.electricPurple} />
-                </TouchableOpacity>
+                    <GlassView material="navigation" radius={25} style={styles.toggleButton}>
+                        <Ionicons name="volume-high" size={22} color={isGlass ? COLORS.neonCyan : COLORS.electricPurple} />
+                    </GlassView>
+                </TactilePressable>
             )}
         </View>
     );
@@ -96,14 +125,16 @@ const Soundboard = ({ roomId, playerName, visible = true }) => {
 
 // Sound notification popup when someone plays a sound
 const SoundNotification = ({ soundId, playerName, visible, onComplete }) => {
-    const { COLORS } = useTheme();
+    const { COLORS } = useThemeVisuals();
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
+
     useEffect(() => {
         if (visible) {
             const timer = setTimeout(onComplete, 2000);
             return () => clearTimeout(timer);
         }
-    }, [visible]);
+        return undefined;
+    }, [visible, onComplete]);
 
     if (!visible || !soundId) return null;
 
@@ -111,12 +142,12 @@ const SoundNotification = ({ soundId, playerName, visible, onComplete }) => {
     if (!sound) return null;
 
     return (
-        <View style={styles.notification}>
-            <Ionicons name={sound.icon} size={30} color={COLORS.neonCyan} />
+        <GlassView material="navigation" radius={18} style={styles.notification}>
+            <Ionicons name={sound.icon} size={24} color={COLORS.neonCyan} />
             <NeonText size={12} color={COLORS.white}>
                 {playerName} played {sound.name}
             </NeonText>
-        </View>
+        </GlassView>
     );
 };
 
@@ -126,8 +157,9 @@ const useSoundboard = () => {
 
     useEffect(() => {
         const handleSound = ({ soundId, playerName, senderId }) => {
-            // Don't show notification for own sounds
-            if (senderId === SocketService.socket?.id) return;
+            // Don't double-play or show notification for own sounds
+            const myUid = SocketService.userId;
+            if (senderId && (senderId === myUid || senderId === SocketService.socket?.id)) return;
 
             setNotification({ soundId, playerName });
             playSoundLocally(soundId);
@@ -143,18 +175,12 @@ const useSoundboard = () => {
     };
 };
 
-// Play sound locally (web compatible)
+// Play sound locally via bundled SoundService assets
 const playSoundLocally = (soundId) => {
-    if (Platform.OS === 'web') {
-        try {
-            // Use Web Audio API or simple Audio element
-            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            // For now, just log - actual audio files would be loaded here
-            console.log('Playing sound:', soundId);
-        } catch (e) {
-            console.log('Sound not available');
-        }
-    }
+    const sound = SOUNDS[soundId];
+    if (!sound?.sfx) return;
+    HapticService.selection();
+    SoundService.play(sound.sfx);
 };
 
 const getStyles = (COLORS) => StyleSheet.create({
@@ -176,7 +202,7 @@ const getStyles = (COLORS) => StyleSheet.create({
     },
     soundboardPanel: {
         backgroundColor: 'rgba(0,0,0,0.9)',
-        borderRadius: 15,
+        borderRadius: 18,
         borderWidth: 2,
         borderColor: COLORS.electricPurple,
         padding: 12,
@@ -188,17 +214,26 @@ const getStyles = (COLORS) => StyleSheet.create({
         alignItems: 'center',
         marginBottom: 10,
     },
+    headerTitle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
     soundGrid: {
         flexDirection: 'row',
         gap: 8,
     },
     soundButton: {
-        width: 60,
+        width: 64,
         height: 60,
         backgroundColor: COLORS.surfaceLight,
-        borderRadius: 10,
+        borderRadius: 12,
+    },
+    soundButtonInner: {
+        flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
+        gap: 2,
     },
     disabled: {
         opacity: 0.4,
@@ -208,8 +243,9 @@ const getStyles = (COLORS) => StyleSheet.create({
         top: 80,
         alignSelf: 'center',
         backgroundColor: 'rgba(167, 139, 250, 0.9)',
-        borderRadius: 15,
-        padding: 15,
+        borderRadius: 18,
+        paddingVertical: 12,
+        paddingHorizontal: 16,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 10,

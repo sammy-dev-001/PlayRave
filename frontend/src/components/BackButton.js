@@ -1,10 +1,11 @@
 import React, { useMemo } from 'react';
-import { TouchableOpacity, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeVisuals } from '../context/ThemeContext';
 import GlassView from './GlassView';
+import { TactilePressable } from './MotionPrimitives';
 
 const BackButton = ({ onPress }) => {
     const { COLORS, theme } = useThemeVisuals();
@@ -28,28 +29,32 @@ const BackButton = ({ onPress }) => {
 
     if (isGlass) {
         return (
-            <TouchableOpacity
+            <TactilePressable
                 style={styles.glassWrapper}
                 onPress={handlePress}
-                activeOpacity={0.75}
-                accessibilityRole="button"
+                scaleTo={0.93}
+                haptic="light"
+                glassHighlight
+                highlightRadius={21}
                 accessibilityLabel="Go back"
             >
                 <GlassView material="navigation" radius={21} style={styles.glassBackButton}>
                     <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
                 </GlassView>
-            </TouchableOpacity>
+            </TactilePressable>
         );
     }
 
     return (
-        <TouchableOpacity
+        <TactilePressable
             style={styles.backButton}
             onPress={handlePress}
+            scaleTo={0.92}
+            haptic="light"
+            accessibilityLabel="Go back"
         >
-
             <Ionicons name="chevron-back" size={24} color={COLORS.neonCyan} />
-        </TouchableOpacity>
+        </TactilePressable>
     );
 };
 

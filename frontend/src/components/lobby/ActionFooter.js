@@ -17,7 +17,7 @@ const AnimatedButton = ({ title, icon, onPress, style, textColor, disabled, chil
     const useNative = Platform.OS !== 'web';
 
     const handlePressIn = () => {
-        if (reduceMotion) return;
+        if (disabled || reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.97,
             useNativeDriver: useNative,
@@ -36,6 +36,7 @@ const AnimatedButton = ({ title, icon, onPress, style, textColor, disabled, chil
     };
 
     const handlePress = () => {
+        if (disabled) return;
         SoundService.playButtonClick();
         HapticService.buttonTap();
         if (onPress) onPress();
@@ -48,6 +49,9 @@ const AnimatedButton = ({ title, icon, onPress, style, textColor, disabled, chil
             onPressOut={handlePressOut}
             activeOpacity={reduceMotion ? 0.85 : 1}
             disabled={disabled}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(disabled) }}
+            style={disabled && styles.btnDisabled}
         >
             <Animated.View style={[style, !reduceMotion && { transform: [{ scale: scaleAnim }] }]}>
                 {children || (
@@ -179,6 +183,9 @@ const getStyles = (COLORS, isGlass) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 10,
+    },
+    btnDisabled: {
+        opacity: 0.45,
     },
 });
 

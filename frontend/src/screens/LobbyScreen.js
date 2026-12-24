@@ -1,14 +1,13 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
-    View, StyleSheet, ScrollView, Modal, TouchableOpacity,
-    Image, Share, Alert, StatusBar, Platform
+    View, StyleSheet, ScrollView, TouchableOpacity,
+    Share, Alert, StatusBar, Platform
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import ThemeBackground from '../components/ThemeBackground';
 import NeonText from '../components/NeonText';
-import NeonButton from '../components/NeonButton';
-import GlassView from '../components/GlassView';
+import QRCodeModal from '../components/QRCodeModal';
 import HeaderIcons from '../components/lobby/HeaderIcons';
 import RoomCodeBanner from '../components/lobby/RoomCodeBanner';
 import CurrentGameCard from '../components/lobby/CurrentGameCard';
@@ -16,6 +15,7 @@ import PlayerList from '../components/lobby/PlayerList';
 import SettingsToggle from '../components/lobby/SettingsToggle';
 import ActionFooter from '../components/lobby/ActionFooter';
 import SocketService from '../services/socket';
+import HapticService from '../services/HapticService';
 import { useThemeVisuals } from '../context/ThemeContext';
 import { useGameDisconnectHandler } from '../hooks/useGameDisconnectHandler';
 import { navigateToGame } from '../utils/gameNavigation';
@@ -254,6 +254,7 @@ const LobbyScreen = ({ route, navigation }) => {
     };
 
     const handleToggleReady = () => {
+        HapticService.selection();
         const newReadyStatus = !myReadyStatus;
         setMyReadyStatus(newReadyStatus);
         SocketService.emit('player-ready', { roomId: room.id, isReady: newReadyStatus });
@@ -273,11 +274,6 @@ const LobbyScreen = ({ route, navigation }) => {
         } catch (error) {
             console.error('Error sharing:', error);
         }
-    };
-
-    const getQRCodeUrl = () => {
-        const joinLink = encodeURIComponent(getJoinLink());
-        return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${joinLink}&bgcolor=1a1a2e&color=00f0ff`;
     };
 
     return (
@@ -346,7 +342,10 @@ const LobbyScreen = ({ route, navigation }) => {
                                                 styles.rangePill,
                                                 active && styles.rangePillActive,
                                             ]}
-                                            onPress={() => setGuessNumberDifficulty(key)}
+                                            onPress={() => {
+                                                HapticService.selection();
+                                                setGuessNumberDifficulty(key);
+                                            }}
                                         >
                                             <NeonText
                                                 size={11}
@@ -386,44 +385,12 @@ const LobbyScreen = ({ route, navigation }) => {
                 />
             </SafeAreaView>
 
-            {/* QR Code Modal */}
-            <Modal
+            {/* Offline pure-SVG QR Code Modal */}
+            <QRCodeModal
                 visible={showShareModal}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setShowShareModal(false)}
-            >
-                <TouchableOpacity
-                    style={styles.modalOverlay}
-                    activeOpacity={1}
-                    onPress={() => setShowShareModal(false)}
-                >
-                    <GlassView material="sheet" radius={isGlass ? 24 : 20} style={styles.qrModal}>
-                        <NeonText size={20} weight="bold" glow style={styles.qrTitle}>
-                            SCAN TO JOIN
-                        </NeonText>
-                        <Image
-                            source={{ uri: getQRCodeUrl() }}
-                            style={styles.qrImage}
-                            resizeMode="contain"
-                        />
-                        <NeonText size={14} color={COLORS.textMuted} style={styles.qrSubtitle}>
-                            Room: {room.id}
-                        </NeonText>
-                        <NeonButton
-                            title="SHARE LINK"
-                            onPress={() => {
-                                setShowShareModal(false);
-                                handleShareLink();
-                            }}
-                            style={styles.qrShareBtn}
-                        />
-                        <TouchableOpacity onPress={() => setShowShareModal(false)}>
-                            <NeonText size={14} color={COLORS.hotPink}>Close</NeonText>
-                        </TouchableOpacity>
-                    </GlassView>
-                </TouchableOpacity>
-            </Modal>
+                onClose={() => setShowShareModal(false)}
+                roomId={room.id}
+            />
         </View>
     );
 };

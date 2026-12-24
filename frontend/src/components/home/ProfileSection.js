@@ -3,6 +3,7 @@ import { View, StyleSheet, TouchableOpacity, Image, TextInput, Platform } from '
 import { Feather } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
+import { TactilePressable } from '../MotionPrimitives';
 import { FONTS } from '../../constants/themes';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
@@ -26,7 +27,13 @@ const ProfileSection = ({
     return (
         <View style={styles.container}>
             {/* Avatar with glowing ring */}
-            <TouchableOpacity style={styles.avatarWrapper} onPress={onAvatarPress}>
+            <TactilePressable
+                style={styles.avatarWrapper}
+                onPress={onAvatarPress}
+                scaleTo={0.94}
+                haptic="light"
+                accessibilityLabel="Change avatar"
+            >
                 <View style={styles.avatarRing}>
                     <View
                         style={[
@@ -52,7 +59,7 @@ const ProfileSection = ({
                 </View>
                 {/* Online green dot */}
                 <View style={styles.onlineDot} />
-            </TouchableOpacity>
+            </TactilePressable>
 
             {/* Single unified username pill (inline editable for guests, profile link for signed-in users) */}
             {editable ? (
@@ -84,7 +91,15 @@ const ProfileSection = ({
                     </GlassView>
                 </TouchableOpacity>
             ) : (
-                <TouchableOpacity onPress={onEditPress} activeOpacity={0.75} style={styles.usernameTouchable}>
+                <TactilePressable
+                    onPress={onEditPress}
+                    scaleTo={0.95}
+                    haptic="light"
+                    glassHighlight={isGlass}
+                    highlightRadius={999}
+                    style={styles.usernameTouchable}
+                    accessibilityLabel="Edit profile"
+                >
                     <GlassView material="control" radius={isGlass ? 999 : 10} style={styles.usernamePill}>
                         <NeonText
                             size={16}
@@ -102,7 +117,7 @@ const ProfileSection = ({
                             style={styles.editIcon}
                         />
                     </GlassView>
-                </TouchableOpacity>
+                </TactilePressable>
             )}
         </View>
     );
@@ -197,7 +212,7 @@ const getStyles = (COLORS, isGlass) => StyleSheet.create({
         flexShrink: 1,
         paddingVertical: 0,
         paddingHorizontal: 2,
-        ...(Platform.OS === 'web' && { outlineStyle: 'none' }),
+        ...(Platform.OS === 'web' && { outlineStyle: 'none', position: 'relative', zIndex: 2 }),
     },
     editIcon: {
         marginLeft: 8,

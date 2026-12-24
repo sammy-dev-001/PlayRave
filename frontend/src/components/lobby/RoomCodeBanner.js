@@ -1,8 +1,9 @@
 import React, { useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
+import { TactilePressable } from '../MotionPrimitives';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
 const RoomCodeBanner = ({ onSharePress, onQRPress }) => {
@@ -15,23 +16,39 @@ const RoomCodeBanner = ({ onSharePress, onQRPress }) => {
         <View style={styles.container}>
             {/* Share / QR pills */}
             <View style={styles.pillRow}>
-                <TouchableOpacity onPress={onSharePress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Share lobby invite link">
+                <TactilePressable
+                    onPress={onSharePress}
+                    scaleTo={0.94}
+                    haptic="light"
+                    sound
+                    glassHighlight={isGlass}
+                    highlightRadius={999}
+                    accessibilityLabel="Share lobby invite link"
+                >
                     <GlassView material="control" radius={999} style={styles.pill}>
                         <Ionicons name="share-outline" size={15} color={iconColor} />
                         <NeonText size={13} color={COLORS.white} style={styles.pillText}>
                             Share Link
                         </NeonText>
                     </GlassView>
-                </TouchableOpacity>
+                </TactilePressable>
 
-                <TouchableOpacity onPress={onQRPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Show lobby QR code">
+                <TactilePressable
+                    onPress={onQRPress}
+                    scaleTo={0.94}
+                    haptic="light"
+                    sound
+                    glassHighlight={isGlass}
+                    highlightRadius={999}
+                    accessibilityLabel="Show lobby QR code"
+                >
                     <GlassView material="control" radius={999} style={styles.pill}>
                         <Ionicons name="qr-code-outline" size={15} color={iconColor} />
                         <NeonText size={13} color={COLORS.white} style={styles.pillText}>
                             QR Code
                         </NeonText>
                     </GlassView>
-                </TouchableOpacity>
+                </TactilePressable>
             </View>
         </View>
     );

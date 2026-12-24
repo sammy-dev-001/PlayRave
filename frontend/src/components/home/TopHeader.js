@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, StyleSheet, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
+import { TactilePressable } from '../MotionPrimitives';
 import SoundService from '../../services/SoundService';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
-const TopHeader = ({ onSettingsPress, onProfilePress, isAuthenticated }) => {
+const TopHeader = ({ onSettingsPress }) => {
     const { COLORS, theme } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
     const styles = useMemo(() => getStyles(COLORS), [COLORS]);
@@ -15,18 +16,19 @@ const TopHeader = ({ onSettingsPress, onProfilePress, isAuthenticated }) => {
 
     useEffect(() => {
         SoundService.init();
-        setIsSoundMuted(SoundService.getMuted());
-        setIsMusicMuted(SoundService.getMusicMuted());
+        const unsubscribe = SoundService.subscribe(({ isMuted, isMusicMuted: musicMuted }) => {
+            setIsSoundMuted(isMuted);
+            setIsMusicMuted(musicMuted);
+        });
+        return unsubscribe;
     }, []);
 
     const handleToggleMusic = async () => {
-        const newMuted = await SoundService.toggleMusicMute();
-        setIsMusicMuted(newMuted);
+        await SoundService.toggleMusicMute();
     };
 
     const handleToggleSound = async () => {
-        const newMuted = await SoundService.toggleMute();
-        setIsSoundMuted(newMuted);
+        await SoundService.toggleMute();
     };
 
     const mutedColor = isGlass ? COLORS.textDarkMuted : '#555';
@@ -34,25 +36,49 @@ const TopHeader = ({ onSettingsPress, onProfilePress, isAuthenticated }) => {
 
     const iconControls = (
         <>
-            <TouchableOpacity style={styles.iconBtn} onPress={handleToggleMusic} accessibilityLabel="Toggle music">
+            <TactilePressable
+                style={styles.iconBtn}
+                onPress={handleToggleMusic}
+                scaleTo={0.88}
+                haptic="selection"
+                glassHighlight={isGlass}
+                highlightRadius={18}
+                accessibilityLabel={isMusicMuted ? 'Unmute music' : 'Mute music'}
+            >
                 <Ionicons
                     name={isMusicMuted ? 'musical-note' : 'musical-notes'}
                     size={20}
                     color={isMusicMuted ? mutedColor : COLORS.neonCyan}
                 />
-            </TouchableOpacity>
+            </TactilePressable>
             {isGlass && <View style={styles.pillDivider} />}
-            <TouchableOpacity style={styles.iconBtn} onPress={handleToggleSound} accessibilityLabel="Toggle sound effects">
+            <TactilePressable
+                style={styles.iconBtn}
+                onPress={handleToggleSound}
+                scaleTo={0.88}
+                haptic="selection"
+                glassHighlight={isGlass}
+                highlightRadius={18}
+                accessibilityLabel={isSoundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+            >
                 <Ionicons
                     name={isSoundMuted ? 'volume-mute' : 'volume-high'}
                     size={20}
                     color={isSoundMuted ? mutedColor : COLORS.limeGlow}
                 />
-            </TouchableOpacity>
+            </TactilePressable>
             {isGlass && <View style={styles.pillDivider} />}
-            <TouchableOpacity style={styles.iconBtn} onPress={onSettingsPress} accessibilityLabel="Open settings">
+            <TactilePressable
+                style={styles.iconBtn}
+                onPress={onSettingsPress}
+                scaleTo={0.88}
+                haptic="light"
+                glassHighlight={isGlass}
+                highlightRadius={18}
+                accessibilityLabel="Open settings"
+            >
                 <Ionicons name="settings-sharp" size={20} color={settingsColor} />
-            </TouchableOpacity>
+            </TactilePressable>
         </>
     );
 

@@ -1,7 +1,8 @@
 import React, { useMemo, memo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, StyleSheet, Image } from 'react-native';
 import NeonText from '../NeonText';
 import GlassView from '../GlassView';
+import { TactilePressable } from '../MotionPrimitives';
 import { useThemeVisuals } from '../../context/ThemeContext';
 
 const PlayerRow = ({ player, isMe, isHost, canKick, onKick }) => {
@@ -60,12 +61,15 @@ const PlayerRow = ({ player, isMe, isHost, canKick, onKick }) => {
 
             {/* Kick button for host */}
             {canKick && (
-                <TouchableOpacity
+                <TactilePressable
                     style={styles.kickBtn}
+                    scaleTo={0.9}
+                    haptic="medium"
                     onPress={() => onKick(player.id, player.name)}
+                    accessibilityLabel={`Kick ${player.name}`}
                 >
                     <NeonText size={11} color={COLORS.hotPink}>KICK</NeonText>
-                </TouchableOpacity>
+                </TactilePressable>
             )}
         </GlassView>
     );
@@ -87,9 +91,6 @@ const PlayerList = ({ players, currentPlayerId, isHost, maxPlayers = 8, onKick }
                         PLAYERS IN LOBBY ({count}/{maxPlayers})
                     </NeonText>
                 </View>
-                <TouchableOpacity>
-                    <NeonText size={16} color={isGlass ? COLORS.textMuted : '#6B7280'}>⚙</NeonText>
-                </TouchableOpacity>
             </View>
 
             {/* Player rows */}

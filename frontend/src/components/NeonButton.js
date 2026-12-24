@@ -1,5 +1,6 @@
-import React, { useRef, useMemo, memo } from 'react';
+import React, { useRef, useState, useMemo, memo } from 'react';
 import {
+    ActivityIndicator,
     TouchableOpacity, StyleSheet, View, Animated,
     Platform
 } from 'react-native';
@@ -74,6 +75,7 @@ const NeonButton = ({
 
     // Animation refs
     const scaleAnim = useRef(new Animated.Value(1)).current;
+    const [pressed, setPressed] = useState(false);
     const useNative = Platform.OS !== 'web';
 
     // Responsive size configurations with minimum touch targets
@@ -97,6 +99,8 @@ const NeonButton = ({
     const currentSize = sizeConfig[size] || sizeConfig.medium;
 
     const handlePressIn = () => {
+        if (disabled || loading) return;
+        setPressed(true);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.96,
@@ -106,6 +110,7 @@ const NeonButton = ({
     };
 
     const handlePressOut = () => {
+        setPressed(false);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
@@ -116,8 +121,9 @@ const NeonButton = ({
     };
 
     const handlePress = () => {
+        if (disabled || loading) return;
         // Play sound effect
-        if (sound && !disabled && !loading) {
+        if (sound) {
             SoundService.playButtonClick();
         }
 
@@ -125,7 +131,7 @@ const NeonButton = ({
         if (haptic) {
             HapticService.buttonTap();
         }
-        if (onPress && !loading) {
+        if (onPress) {
             onPress();
         }
     };
@@ -146,6 +152,7 @@ const NeonButton = ({
                     material="control"
                     variant={glassVariant}
                     radius={isGlass ? 999 : 12}
+                    pressed={pressed && isGlass && !disabled && !loading}
                     style={[
                         isGlass ? styles.glassButton : styles.button,
                         !isGlass && { borderColor },
@@ -159,7 +166,7 @@ const NeonButton = ({
                 >
                     {loading ? (
                         <View style={styles.loader}>
-                            <NeonText size={currentSize.fontSize} color={labelColor}>⏳</NeonText>
+                            <ActivityIndicator size="small" color={labelColor} />
                         </View>
                     ) : (
                         <View style={styles.content}>

@@ -318,7 +318,7 @@ const AyoVsAIScreen = ({ route, navigation }) => {
             </Modal>
 
             {/* Victory / Game Over Modal */}
-            <Modal visible={isGameOver} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={isGameOver} transparent animationType="fade" onRequestClose={handleExit}>
                 <View style={styles.modalBackdrop}>
                     <GlassView
                         style={[styles.modalCard, { borderColor: winnerColor, borderWidth: 2 }]}

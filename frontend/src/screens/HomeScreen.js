@@ -21,6 +21,7 @@ import GiveawayWheelModal from '../components/GiveawayWheelModal';
 import LivePollModal from '../components/LivePollModal';
 import NeonText from '../components/NeonText';
 import GlassView from '../components/GlassView';
+import { AnimatedEntrance } from '../components/MotionPrimitives';
 import SocketService from '../services/socket';
 import SoundService from '../services/SoundService';
 import HapticService from '../services/HapticService';
@@ -392,10 +393,6 @@ const HomeScreen = ({ navigation }) => {
                 <View style={styles.desktopStickyHeader}>
                     <TopHeader
                         onSettingsPress={() => navigation.navigate('Settings')}
-                        onProfilePress={() =>
-                            navigation.navigate(user ? 'Profile' : 'Auth')
-                        }
-                        isAuthenticated={isAuthenticated}
                     />
                 </View>
             )}
@@ -413,26 +410,24 @@ const HomeScreen = ({ navigation }) => {
                 {!isDesktopWeb && (
                     <TopHeader
                         onSettingsPress={() => navigation.navigate('Settings')}
-                        onProfilePress={() =>
-                            navigation.navigate(user ? 'Profile' : 'Auth')
-                        }
-                        isAuthenticated={isAuthenticated}
                     />
                 )}
 
                 {/* Profile Section */}
-                <ProfileSection
-                    avatar={selectedAvatar}
-                    avatarColor={selectedColor}
-                    userName={displayName}
-                    editable={canEditNameInline}
-                    onChangeName={setName}
-                    onNameBlur={handleNameBlur}
-                    onAvatarPress={() => setShowAvatarPicker(true)}
-                    onEditPress={() =>
-                        navigation.navigate(user ? 'Profile' : 'Auth')
-                    }
-                />
+                <AnimatedEntrance delay={0} distance={10}>
+                    <ProfileSection
+                        avatar={selectedAvatar}
+                        avatarColor={selectedColor}
+                        userName={displayName}
+                        editable={canEditNameInline}
+                        onChangeName={setName}
+                        onNameBlur={handleNameBlur}
+                        onAvatarPress={() => setShowAvatarPicker(true)}
+                        onEditPress={() =>
+                            navigation.navigate(user ? 'Profile' : 'Auth')
+                        }
+                    />
+                </AnimatedEntrance>
 
                 {/* ── Active Match In-App Rejoin Banner ── */}
                 {rejoinSession && (
@@ -462,38 +457,46 @@ const HomeScreen = ({ navigation }) => {
                 )}
 
                 {/* Online Lobby Card */}
-                <OnlineLobbyCard
-                    onHostPress={handleCreate}
-                    onJoinPress={handleJoin}
-                    disabled={loading}
-                />
+                <AnimatedEntrance delay={50} distance={10}>
+                    <OnlineLobbyCard
+                        onHostPress={handleCreate}
+                        onJoinPress={handleJoin}
+                        disabled={loading}
+                    />
+                </AnimatedEntrance>
 
                 {/* Secondary Modes */}
-                <SecondaryModes
-                    onLocalPress={handleLocalParty}
-                    onLANPress={() => navigation.navigate('LANMode')}
-                />
+                <AnimatedEntrance delay={100} distance={10}>
+                    <SecondaryModes
+                        onLocalPress={handleLocalParty}
+                        onLANPress={() => navigation.navigate('LANMode')}
+                    />
+                </AnimatedEntrance>
 
                 {/* Party Utilities & Micro-Games */}
-                <PartyToolsSection
-                    onCoinFlipPress={() => {
-                        startMusicOnInteraction();
-                        setShowCoinFlip(true);
-                    }}
-                    onSpinWheelPress={() => {
-                        startMusicOnInteraction();
-                        setShowSpinWheel(true);
-                    }}
-                    onLivePollPress={() => {
-                        startMusicOnInteraction();
-                        setShowLivePoll(true);
-                    }}
-                />
+                <AnimatedEntrance delay={150} distance={10}>
+                    <PartyToolsSection
+                        onCoinFlipPress={() => {
+                            startMusicOnInteraction();
+                            setShowCoinFlip(true);
+                        }}
+                        onSpinWheelPress={() => {
+                            startMusicOnInteraction();
+                            setShowSpinWheel(true);
+                        }}
+                        onLivePollPress={() => {
+                            startMusicOnInteraction();
+                            setShowLivePoll(true);
+                        }}
+                    />
+                </AnimatedEntrance>
 
                 {/* Profile & Stats Bar */}
-                <ProfileStatsBar
-                    onPress={() => navigation.navigate('Profile')}
-                />
+                <AnimatedEntrance delay={190} distance={10}>
+                    <ProfileStatsBar
+                        onPress={() => navigation.navigate('Profile')}
+                    />
+                </AnimatedEntrance>
 
                 {/* Bottom spacing */}
                 <View style={styles.bottomSpacer} />

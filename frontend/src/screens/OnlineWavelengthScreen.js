@@ -401,7 +401,7 @@ const OnlineWavelengthScreen = ({ route, navigation }) => {
             </View>
 
             {/* Final Standings Modal */}
-            <Modal visible={phase === 'finished'} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={phase === 'finished'} transparent animationType="fade" onRequestClose={() => navigation.navigate('Lobby', { room, isHost })}>
                 <View style={styles.modalBackdrop}>
                     <GlassView material="sheet" radius={24} style={styles.modalCard}>
                         <Ionicons name="trophy" size={54} color="#FFD700" style={{ marginBottom: 8 }} />

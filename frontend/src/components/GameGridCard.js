@@ -1,9 +1,13 @@
-import React from 'react';
-import { View, StyleSheet, Pressable, Platform } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, View, StyleSheet, Pressable, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import GameIcon from './GameIcon';
 import NeonText from './NeonText';
+import HapticService from '../services/HapticService';
+import SoundService from '../services/SoundService';
 import { useThemeVisuals } from '../context/ThemeContext';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 /**
  * Game selection grid card using normal-flow flexbox layout (artwork on top,
@@ -22,93 +26,158 @@ const GameGridCard = ({
     isFavorite = false,
     onToggleFavorite,
 }) => {
-    const { theme, COLORS } = useThemeVisuals();
+    const { theme, COLORS, reduceMotion } = useThemeVisuals();
     const isGlass = Boolean(theme?.isGlass);
     const contentMat = theme?.materials?.content;
+    const cardScale = useRef(new Animated.Value(1)).current;
+    const heartScale = useRef(new Animated.Value(1)).current;
+
+    const handleCardPressIn = () => {
+        if (disabled || reduceMotion) return;
+        Animated.spring(cardScale, {
+            toValue: 0.972,
+            speed: 38,
+            bounciness: 4,
+            useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+    };
+
+    const handleCardPressOut = () => {
+        if (reduceMotion) return;
+        Animated.spring(cardScale, {
+            toValue: 1,
+            speed: 28,
+            bounciness: 6,
+            useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+    };
+
+    const handleCardPress = () => {
+        if (disabled) return;
+        SoundService.playButtonClick();
+        HapticService.selection();
+        if (onPress) onPress();
+    };
+
+    const handleFavoritePress = (e) => {
+        e?.stopPropagation?.();
+        HapticService.selection();
+        if (!reduceMotion) {
+            heartScale.setValue(0.85);
+            Animated.sequence([
+                Animated.spring(heartScale, {
+                    toValue: 1.32,
+                    speed: 45,
+                    bounciness: 8,
+                    useNativeDriver: USE_NATIVE_DRIVER,
+                }),
+                Animated.spring(heartScale, {
+                    toValue: 1,
+                    speed: 28,
+                    bounciness: 5,
+                    useNativeDriver: USE_NATIVE_DRIVER,
+                }),
+            ]).start();
+        }
+        onToggleFavorite?.(game.id);
+    };
 
     return (
-        <Pressable
-            style={({ pressed }) => [
-                styles.gameCard,
-                { width: cardWidth },
-                isGlass && {
-                    borderRadius: 16,
-                    backgroundColor: contentMat?.fill || 'rgba(13, 19, 36, 0.72)',
-                    borderColor: contentMat?.borderColor || 'rgba(255, 255, 255, 0.16)',
-                    borderTopColor: contentMat?.topRimColor || 'rgba(255, 255, 255, 0.28)',
-                },
-                (pressed || disabled) && styles.gameCardPressed,
+        <Animated.View
+            style={[
+                { width: cardWidth, marginBottom: 12 },
+                !reduceMotion && { transform: [{ scale: cardScale }] },
+                disabled && styles.gameCardDisabled,
             ]}
-            onPress={onPress}
-            disabled={disabled}
         >
-            <View style={[styles.artworkBox, { width: cardWidth - 2, height: cardWidth - 2 }]}>
-                <GameIcon
-                    gameId={game.imageId || game.id}
-                    fallbackIcon={game.icon}
-                    size={cardWidth - 2}
-                    resizeMode="cover"
-                    style={styles.artworkImage}
-                />
-                {onToggleFavorite ? (
-                    <Pressable
-                        style={[styles.favoriteBtn, isGlass && styles.glassCornerBadge]}
-                        onPress={(e) => {
-                            e?.stopPropagation?.();
-                            onToggleFavorite(game.id);
-                        }}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        accessibilityRole="button"
-                        accessibilityLabel={isFavorite ? `Remove ${game.name} from favorites` : `Add ${game.name} to favorites`}
-                    >
-                        <Ionicons
-                            name={isFavorite ? 'heart' : 'heart-outline'}
-                            size={13}
-                            color={isFavorite ? (COLORS.hotPink || '#FF4D79') : (isGlass ? COLORS.textSecondary : '#E2E8F0')}
-                        />
-                    </Pressable>
-                ) : null}
-                {badgeText ? (
-                    <View style={[styles.cornerBadge, isGlass && styles.glassCornerBadge]} pointerEvents="none">
-                        <Ionicons name="people" size={10} color={isGlass ? COLORS.neonCyan : '#00F8FF'} />
-                        <NeonText size={9} weight="bold" color={isGlass ? COLORS.textPrimary : '#E2E8F0'}>
-                            {badgeText}
-                        </NeonText>
-                    </View>
-                ) : null}
-            </View>
+            <Pressable
+                style={({ pressed }) => [
+                    styles.gameCard,
+                    { width: cardWidth },
+                    isGlass && {
+                        borderRadius: 16,
+                        backgroundColor: contentMat?.fill || 'rgba(13, 19, 36, 0.72)',
+                        borderColor: contentMat?.borderColor || 'rgba(255, 255, 255, 0.16)',
+                        ...(Platform.OS !== 'android' && {
+                            borderTopColor: contentMat?.topRimColor || 'rgba(255, 255, 255, 0.28)',
+                        }),
+                    },
+                    pressed && !disabled && (reduceMotion ? styles.gameCardPressed : styles.gameCardHighlight),
+                ]}
+                onPress={handleCardPress}
+                onPressIn={handleCardPressIn}
+                onPressOut={handleCardPressOut}
+                disabled={disabled}
+                accessibilityRole="button"
+                accessibilityLabel={game.name}
+                accessibilityState={{ disabled: Boolean(disabled) }}
+            >
+                <View style={[styles.artworkBox, { width: cardWidth - 2, height: cardWidth - 2 }]}>
+                    <GameIcon
+                        gameId={game.imageId || game.id}
+                        fallbackIcon={game.icon}
+                        size={cardWidth - 2}
+                        resizeMode="cover"
+                        style={styles.artworkImage}
+                    />
+                    {onToggleFavorite ? (
+                        <Pressable
+                            style={[styles.favoriteBtn, isGlass && styles.glassCornerBadge]}
+                            onPress={handleFavoritePress}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            accessibilityRole="button"
+                            accessibilityLabel={isFavorite ? `Remove ${game.name} from favorites` : `Add ${game.name} to favorites`}
+                        >
+                            <Animated.View style={!reduceMotion && { transform: [{ scale: heartScale }] }}>
+                                <Ionicons
+                                    name={isFavorite ? 'heart' : 'heart-outline'}
+                                    size={13}
+                                    color={isFavorite ? (COLORS.hotPink || '#FF4D79') : (isGlass ? COLORS.textSecondary : '#E2E8F0')}
+                                />
+                            </Animated.View>
+                        </Pressable>
+                    ) : null}
+                    {badgeText ? (
+                        <View style={[styles.cornerBadge, isGlass && styles.glassCornerBadge]} pointerEvents="none">
+                            <Ionicons name="people" size={10} color={isGlass ? COLORS.neonCyan : '#00F8FF'} />
+                            <NeonText size={9} weight="bold" color={isGlass ? COLORS.textPrimary : '#E2E8F0'}>
+                                {badgeText}
+                            </NeonText>
+                        </View>
+                    ) : null}
+                </View>
 
-            <View style={[styles.cardFooter, isGlass && styles.glassCardFooter]}>
-                <NeonText
-                    size={Platform.OS === 'web' ? 11 : 12}
-                    weight="bold"
-                    color={isGlass ? COLORS.textPrimary : '#FFFFFF'}
-                    variant="arcade"
-                    numberOfLines={Platform.OS === 'web' ? 2 : 1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.74}
-                    style={styles.titleText}
-                >
-                    {game.name.toUpperCase()}
-                </NeonText>
-                {game.description ? (
+                <View style={[styles.cardFooter, isGlass && styles.glassCardFooter]}>
                     <NeonText
-                        size={10}
-                        color={isGlass ? COLORS.textMuted : 'rgba(226, 232, 240, 0.72)'}
-                        numberOfLines={1}
-                        style={styles.descText}
+                        size={Platform.OS === 'web' ? 11 : 12}
+                        weight="bold"
+                        color={isGlass ? COLORS.textPrimary : '#FFFFFF'}
+                        variant="arcade"
+                        numberOfLines={Platform.OS === 'web' ? 2 : 1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.74}
+                        style={styles.titleText}
                     >
-                        {game.description}
+                        {game.name.toUpperCase()}
                     </NeonText>
-                ) : null}
-            </View>
-        </Pressable>
+                    {game.description ? (
+                        <NeonText
+                            size={10}
+                            color={isGlass ? COLORS.textMuted : 'rgba(226, 232, 240, 0.72)'}
+                            numberOfLines={1}
+                            style={styles.descText}
+                        >
+                            {game.description}
+                        </NeonText>
+                    ) : null}
+                </View>
+            </Pressable>
+        </Animated.View>
     );
 };
 
 const styles = StyleSheet.create({
     gameCard: {
-        marginBottom: 12,
         borderRadius: 14,
         overflow: 'hidden',
         borderWidth: 1,
@@ -117,6 +186,12 @@ const styles = StyleSheet.create({
     },
     gameCardPressed: {
         opacity: 0.8,
+    },
+    gameCardHighlight: {
+        opacity: 0.94,
+    },
+    gameCardDisabled: {
+        opacity: 0.45,
     },
     artworkBox: {
         backgroundColor: '#070814',

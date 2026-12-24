@@ -514,7 +514,7 @@ const OnlineSnakesLaddersScreen = ({ route, navigation }) => {
             </View>
 
             {/* Victory Modal */}
-            <Modal visible={showWinner} transparent animationType="fade" onRequestClose={() => {}}>
+            <Modal visible={showWinner} transparent animationType="fade" onRequestClose={() => { clearAllTimers(); navigation.navigate('Lobby', { room, isHost }); }}>
                 <View style={styles.modalBackdrop}>
                     <GlassView
                         material="sheet"

@@ -1,4 +1,4 @@
-import React, { useRef, useMemo, memo } from 'react';
+import React, { useRef, useState, useMemo, memo } from 'react';
 import {
     View, StyleSheet, TouchableOpacity, Animated,
     Platform
@@ -10,6 +10,7 @@ import { useThemeVisuals } from '../../context/ThemeContext';
 import HapticService from '../../services/HapticService';
 import SoundService from '../../services/SoundService';
 import GlassView from '../GlassView';
+import ConnectionStatusDot from '../ConnectionStatusDot';
 
 const GradientButton = ({ title, subtitle, onPress, disabled }) => {
     const { COLORS, theme, reduceMotion } = useThemeVisuals();
@@ -18,7 +19,7 @@ const GradientButton = ({ title, subtitle, onPress, disabled }) => {
     const scaleAnim = useRef(new Animated.Value(1)).current;
 
     const handlePressIn = () => {
-        if (reduceMotion) return;
+        if (disabled || reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.97,
             useNativeDriver: Platform.OS !== 'web',
@@ -37,6 +38,7 @@ const GradientButton = ({ title, subtitle, onPress, disabled }) => {
     };
 
     const handlePress = () => {
+        if (disabled) return;
         SoundService.playButtonClick();
         HapticService.buttonTap();
         if (onPress) onPress();
@@ -49,6 +51,9 @@ const GradientButton = ({ title, subtitle, onPress, disabled }) => {
             onPressOut={handlePressOut}
             activeOpacity={reduceMotion ? 0.85 : 1}
             disabled={disabled}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(disabled) }}
+            style={disabled && styles.btnDisabled}
         >
             <Animated.View style={[styles.gradientBtnOuter, !reduceMotion && { transform: [{ scale: scaleAnim }] }, isGlass && { elevation: 0, shadowOpacity: 0 }]}>
                 <LinearGradient
@@ -79,8 +84,11 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
     const isLight = theme?.id === 'cyber';
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     const scaleAnim = useRef(new Animated.Value(1)).current;
+    const [pressed, setPressed] = useState(false);
 
     const handlePressIn = () => {
+        if (disabled) return;
+        setPressed(true);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 0.97,
@@ -90,6 +98,7 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
     };
 
     const handlePressOut = () => {
+        setPressed(false);
         if (reduceMotion) return;
         Animated.spring(scaleAnim, {
             toValue: 1,
@@ -100,6 +109,7 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
     };
 
     const handlePress = () => {
+        if (disabled) return;
         SoundService.playButtonClick();
         HapticService.buttonTap();
         if (onPress) onPress();
@@ -112,14 +122,24 @@ const OutlineButton = ({ title, subtitle, onPress, disabled }) => {
             onPressOut={handlePressOut}
             activeOpacity={reduceMotion ? 0.85 : 1}
             disabled={disabled}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: Boolean(disabled) }}
+            style={disabled && styles.btnDisabled}
         >
-            <Animated.View style={[styles.outlineBtn, !reduceMotion && { transform: [{ scale: scaleAnim }] }]}>
-                <NeonText size={18} weight="bold" color={COLORS.white}>
-                    {title}
-                </NeonText>
-                <NeonText size={11} color={(isGlass || isLight) ? COLORS.textMuted : '#6B7280'} style={styles.btnSubtitle}>
-                    {subtitle}
-                </NeonText>
+            <Animated.View style={[!reduceMotion && { transform: [{ scale: scaleAnim }] }]}>
+                <GlassView
+                    material="control"
+                    radius={isGlass ? 16 : 12}
+                    pressed={pressed && isGlass && !disabled}
+                    style={styles.outlineBtn}
+                >
+                    <NeonText size={18} weight="bold" color={COLORS.white}>
+                        {title}
+                    </NeonText>
+                    <NeonText size={11} color={(isGlass || isLight) ? COLORS.textMuted : '#6B7280'} style={styles.btnSubtitle}>
+                        {subtitle}
+                    </NeonText>
+                </GlassView>
             </Animated.View>
         </TouchableOpacity>
     );
@@ -132,7 +152,7 @@ const OnlineLobbyCard = ({ onHostPress, onJoinPress, disabled }) => {
     const styles = useMemo(() => getStyles(COLORS, isGlass, isLight), [COLORS, isGlass, isLight]);
     return (
         <View style={styles.outerWrap}>
-            <GlassView material="content" radius={isGlass ? 24 : 16} style={styles.card}>
+            <GlassView material="content" ambientLight radius={isGlass ? 24 : 16} style={styles.card}>
                 {/* Header */}
                 <View style={styles.headerRow}>
                     <NeonText
@@ -143,7 +163,10 @@ const OnlineLobbyCard = ({ onHostPress, onJoinPress, disabled }) => {
                     >
                         ONLINE LOBBY
                     </NeonText>
-                    <Ionicons name="flash" size={16} color={COLORS.neonCyan} />
+                    <View style={styles.headerRight}>
+                        <ConnectionStatusDot compact />
+                        <Ionicons name="flash" size={16} color={COLORS.neonCyan} />
+                    </View>
                 </View>
 
                 {/* HOST PARTY Button */}
@@ -189,7 +212,14 @@ const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
+        minHeight: 20,
         marginBottom: 18,
+    },
+    headerRight: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        minHeight: 20,
     },
     headerLabel: {
         letterSpacing: 2,
@@ -223,6 +253,9 @@ const getStyles = (COLORS, isGlass, isLight) => StyleSheet.create({
     btnSubtitle: {
         marginTop: 3,
         letterSpacing: 1,
+    },
+    btnDisabled: {
+        opacity: 0.45,
     },
 });
 
