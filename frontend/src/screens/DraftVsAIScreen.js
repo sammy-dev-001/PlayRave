@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
+    Animated,
+    Easing,
     View,
     StyleSheet,
     TouchableOpacity,
@@ -24,15 +26,16 @@ import {
     P2,
     MAX_QUIET_KING_MOVES,
     createInitialBoard,
-    cloneBoard,
     getLegalMoves,
     applyDraftMove,
     countPieces,
     getDraftAIMove,
 } from '../utils/draftRules';
 
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
+
 const DraftVsAIScreen = ({ route, navigation }) => {
-    const { COLORS } = useThemeVisuals();
+    const { COLORS, reduceMotion } = useThemeVisuals();
     const insets = useSafeAreaInsets();
     const { width: SW, height: SH } = useWindowDimensions();
 
@@ -50,8 +53,11 @@ const DraftVsAIScreen = ({ route, navigation }) => {
     const [winner, setWinner] = useState(null);
     const [isDraw, setIsDraw] = useState(false);
     const [isAnimating, setIsAnimating] = useState(false);
+    const [animatingSegment, setAnimatingSegment] = useState(null);
     const [showRules, setShowRules] = useState(false);
 
+    const moveAnim = useRef(new Animated.Value(0)).current;
+    const activeAnimRef = useRef(null);
     const boardRef = useRef(board);
     boardRef.current = board;
     const quietRef = useRef(quietKingMoves);
@@ -69,6 +75,10 @@ const DraftVsAIScreen = ({ route, navigation }) => {
     const clearAllTimers = useCallback(() => {
         timersRef.current.forEach(clearTimeout);
         timersRef.current = [];
+        if (activeAnimRef.current) {
+            activeAnimRef.current.stop();
+            activeAnimRef.current = null;
+        }
     }, []);
 
     const schedule = useCallback((fn, ms) => {
@@ -157,28 +167,59 @@ const DraftVsAIScreen = ({ route, navigation }) => {
                 setIsAnimating(false);
             };
 
-            // Animate multi-jump chains step-by-step!
-            if (move.path.length > 1) {
-                setIsAnimating(true);
-                const temp = cloneBoard(currentBoard);
-                const pCopy = { ...temp[move.from.r][move.from.c] };
-                temp[move.from.r][move.from.c] = null;
+            // Smooth Checkers-style puck glide (single slide, Flying King glide, or hop-by-hop multi-jump)
+            const waypoints = [
+                move.from,
+                ...(move.path?.length ? move.path : [move.to]),
+            ];
 
-                move.path.forEach((stepPt, idx) => {
-                    schedule(() => {
-                        const frame = cloneBoard(temp);
-                        frame[stepPt.r][stepPt.c] = pCopy;
-                        setBoard(frame);
-                        SoundService.playTick();
-                    }, (idx + 1) * 180);
-                });
-
-                schedule(commitFinal, move.path.length * 180 + 80);
-            } else {
+            if (reduceMotion || waypoints.length < 2) {
                 commitFinal();
+                return;
             }
+
+            setIsAnimating(true);
+            const pCopy = movingPiece ? { ...movingPiece } : { owner: mover, isKing: false };
+            const isMultiJump = waypoints.length > 2;
+            const segDuration = isMultiJump ? 280 : 420;
+            const isJump = (move.captures?.length || 0) > 0;
+
+            const runSegment = (idx) => {
+                if (idx >= waypoints.length - 1) {
+                    activeAnimRef.current = null;
+                    setAnimatingSegment(null);
+                    commitFinal();
+                    return;
+                }
+
+                setAnimatingSegment({
+                    from: waypoints[idx],
+                    to: waypoints[idx + 1],
+                    piece: pCopy,
+                    hideSquare: move.from,
+                    isJump,
+                });
+                moveAnim.setValue(0);
+
+                const anim = Animated.timing(moveAnim, {
+                    toValue: 1,
+                    duration: segDuration,
+                    easing: Easing.out(Easing.quad),
+                    useNativeDriver: USE_NATIVE_DRIVER,
+                });
+                activeAnimRef.current = anim;
+                anim.start(({ finished }) => {
+                    if (!finished) return;
+                    if (idx < waypoints.length - 2) {
+                        SoundService.playTick();
+                    }
+                    runSegment(idx + 1);
+                });
+            };
+
+            runSegment(0);
         },
-        [isSinglePlayer, schedule]
+        [isSinglePlayer, moveAnim, reduceMotion]
     );
 
     // AI Turn Effect
@@ -232,6 +273,7 @@ const DraftVsAIScreen = ({ route, navigation }) => {
         setWinner(null);
         setIsDraw(false);
         setIsAnimating(false);
+        setAnimatingSegment(null);
         SoundService.playGameStart();
     };
 
@@ -318,6 +360,8 @@ const DraftVsAIScreen = ({ route, navigation }) => {
                     legalMoves={legalMoves}
                     selectedSquare={selectedSquare}
                     lastMove={lastMove}
+                    animatingSegment={animatingSegment}
+                    moveAnim={moveAnim}
                     canInteract={!isGameOver && !isAnimating && (!isSinglePlayer || turn === P1)}
                     onSquarePress={handleSquarePress}
                 />

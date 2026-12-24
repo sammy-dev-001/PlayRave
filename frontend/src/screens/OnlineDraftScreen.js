@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
+    Animated,
+    Easing,
     View,
     StyleSheet,
     TouchableOpacity,
@@ -24,8 +26,10 @@ import HapticService from '../services/HapticService';
 import { useGameDisconnectHandler } from '../hooks/useGameDisconnectHandler';
 import { P1, P2, getLegalMoves, countPieces } from '../utils/draftRules';
 
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
+
 const OnlineDraftScreen = ({ route, navigation }) => {
-    const { COLORS } = useThemeVisuals();
+    const { COLORS, reduceMotion } = useThemeVisuals();
     const insets = useSafeAreaInsets();
     const { width: SW, height: SH } = useWindowDimensions();
 
@@ -44,8 +48,17 @@ const OnlineDraftScreen = ({ route, navigation }) => {
     const [gameState, setGameState] = useState(initialGameState || null);
     const [selectedSquare, setSelectedSquare] = useState(null);
     const [isSending, setIsSending] = useState(false);
+    const [animatingSegment, setAnimatingSegment] = useState(null);
     const [showRules, setShowRules] = useState(false);
     const [errorBanner, setErrorBanner] = useState('');
+
+    const moveAnim = useRef(new Animated.Value(0)).current;
+    const activeAnimRef = useRef(null);
+    const lastAnimatedKeyRef = useRef(
+        initialGameState?.matches?.[0]
+            ? `${initialGameState.matches[0].matchId}:${initialGameState.matches[0].moveCount || 0}`
+            : ''
+    );
 
     const BOARD_SIZE = useMemo(() => {
         const availW = SW - insets.left - insets.right - 20;
@@ -147,6 +160,82 @@ const OnlineDraftScreen = ({ route, navigation }) => {
         () => (myMatch?.board ? countPieces(myMatch.board) : { p1: 20, p2: 20, p1Kings: 0, p2Kings: 0 }),
         [myMatch?.board]
     );
+
+    // Smooth Checkers-style puck glide whenever a server-confirmed move arrives (own or opponent)
+    useEffect(() => {
+        if (!myMatch?.lastMove || !myMatch.moveCount) return undefined;
+        const moveKey = `${myMatch.matchId}:${myMatch.moveCount}`;
+        if (lastAnimatedKeyRef.current === moveKey) return undefined;
+        lastAnimatedKeyRef.current = moveKey;
+
+        if (reduceMotion) return undefined;
+
+        const { lastMove } = myMatch;
+        if (!lastMove.from || !lastMove.to) return undefined;
+
+        const waypoints = [
+            lastMove.from,
+            ...(lastMove.path?.length ? lastMove.path : [lastMove.to]),
+        ];
+        if (waypoints.length < 2) return undefined;
+
+        const landedPiece = myMatch.board?.[lastMove.to.r]?.[lastMove.to.c];
+        const pieceCopy = landedPiece
+            ? { ...landedPiece, isKing: lastMove.promoted ? false : landedPiece.isKing }
+            : { owner: lastMove.player || P1, isKing: false };
+        const isMultiJump = waypoints.length > 2;
+        const segDuration = isMultiJump ? 280 : 420;
+        const isJump = (lastMove.captures?.length || 0) > 0;
+
+        if (activeAnimRef.current) {
+            activeAnimRef.current.stop();
+            activeAnimRef.current = null;
+        }
+
+        let cancelled = false;
+        const runSegment = (idx) => {
+            if (cancelled) return;
+            if (idx >= waypoints.length - 1) {
+                activeAnimRef.current = null;
+                setAnimatingSegment(null);
+                return;
+            }
+            setAnimatingSegment({
+                from: waypoints[idx],
+                to: waypoints[idx + 1],
+                piece: pieceCopy,
+                hideSquare: lastMove.to,
+                isJump,
+            });
+            moveAnim.setValue(0);
+
+            const anim = Animated.timing(moveAnim, {
+                toValue: 1,
+                duration: segDuration,
+                easing: Easing.out(Easing.quad),
+                useNativeDriver: USE_NATIVE_DRIVER,
+            });
+            activeAnimRef.current = anim;
+            anim.start(({ finished }) => {
+                if (!finished || cancelled) return;
+                if (idx < waypoints.length - 2) {
+                    SoundService.playTick();
+                }
+                runSegment(idx + 1);
+            });
+        };
+
+        runSegment(0);
+
+        return () => {
+            cancelled = true;
+            if (activeAnimRef.current) {
+                activeAnimRef.current.stop();
+                activeAnimRef.current = null;
+            }
+            setAnimatingSegment(null);
+        };
+    }, [myMatch, moveAnim, reduceMotion]);
 
     useEffect(() => {
         if (!gameState?.tournamentWinner) return;
@@ -298,7 +387,9 @@ const OnlineDraftScreen = ({ route, navigation }) => {
                     legalMoves={legalMoves}
                     selectedSquare={selectedSquare}
                     lastMove={myMatch.lastMove}
-                    canInteract={isMyTurn && !isSending}
+                    animatingSegment={animatingSegment}
+                    moveAnim={moveAnim}
+                    canInteract={isMyTurn && !isSending && !animatingSegment}
                     onSquarePress={handleSquarePress}
                 />
             </View>

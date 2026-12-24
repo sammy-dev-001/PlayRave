@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { Animated, View, StyleSheet, TouchableOpacity } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import NeonText from './NeonText';
@@ -95,6 +95,8 @@ const DraftBoardUI = ({
     legalMoves = [],
     selectedSquare = null, // { r, c }
     lastMove = null,
+    animatingSegment = null, // { from, to, piece, hideSquare, isJump }
+    moveAnim = null, // Animated.Value (0 -> 1)
     canInteract = false,
     onSquarePress,
 }) => {
@@ -114,6 +116,10 @@ const DraftBoardUI = ({
     // Map display (vr, vc) -> real board (r, c)
     const toReal = (vr, vc) =>
         perspective === P1 ? { r: vr, c: vc } : { r: SIZE - 1 - vr, c: SIZE - 1 - vc };
+
+    // Map real board (r, c) -> display (vr, vc)
+    const toDisplay = (r, c) =>
+        perspective === P1 ? { vr: r, vc: c } : { vr: SIZE - 1 - r, vc: SIZE - 1 - c };
 
     const hasMandatoryCapture = useMemo(
         () => legalMoves.some((m) => m.captures?.length > 0),
@@ -260,6 +266,11 @@ const DraftBoardUI = ({
 
                                 const pieceAccent = cell?.owner === P1 ? p1Color : p2Color;
                                 const pieceCore = cell?.owner === P1 ? '#062C38' : '#3B0620';
+                                const isHiddenForAnim = Boolean(
+                                    animatingSegment?.hideSquare &&
+                                    animatingSegment.hideSquare.r === r &&
+                                    animatingSegment.hideSquare.c === c
+                                );
 
                                 return (
                                     <TouchableOpacity
@@ -292,7 +303,7 @@ const DraftBoardUI = ({
                                         )}
 
                                         {/* Sculpted 3D Neon Disc Piece */}
-                                        {Boolean(cell) && (
+                                        {Boolean(cell) && !isHiddenForAnim && (
                                             <View
                                                 style={[
                                                     styles.discOuter,
@@ -361,6 +372,181 @@ const DraftBoardUI = ({
                             ))}
                         </Svg>
                     )}
+
+                    {/* Checkers-Style Gliding Puck & Neon Ghost Trail Overlay */}
+                    {animatingSegment && moveAnim && (() => {
+                        const fromD = toDisplay(animatingSegment.from.r, animatingSegment.from.c);
+                        const toD = toDisplay(animatingSegment.to.r, animatingSegment.to.c);
+                        const dx = (toD.vc - fromD.vc) * cellSize;
+                        const dy = (toD.vr - fromD.vr) * cellSize;
+                        const offset = (cellSize - discSize) / 2;
+                        const startLeft = fromD.vc * cellSize + offset;
+                        const startTop = fromD.vr * cellSize + offset;
+                        const animPiece = animatingSegment.piece;
+                        const animAccent = animPiece?.owner === P1 ? p1Color : p2Color;
+                        const animCore = animPiece?.owner === P1 ? '#062C38' : '#3B0620';
+                        const trail2Size = Math.max(14, Math.floor(discSize * 0.78));
+                        const trail2Offset = (cellSize - trail2Size) / 2;
+
+                        return (
+                            <>
+                                {/* Ghost Trail 2 (50% lag, luminous pulse) */}
+                                <Animated.View
+                                    pointerEvents="none"
+                                    style={{
+                                        position: 'absolute',
+                                        width: trail2Size,
+                                        height: trail2Size,
+                                        borderRadius: trail2Size / 2,
+                                        left: fromD.vc * cellSize + trail2Offset,
+                                        top: fromD.vr * cellSize + trail2Offset,
+                                        backgroundColor: '#FFFFFF',
+                                        shadowColor: animAccent,
+                                        shadowOpacity: 0.9,
+                                        shadowRadius: 12,
+                                        zIndex: 97,
+                                        opacity: moveAnim.interpolate({
+                                            inputRange: [0, 0.15, 0.5, 0.85, 1],
+                                            outputRange: [0, 0.75, 0.25, 0.55, 0],
+                                        }),
+                                        transform: [
+                                            {
+                                                translateX: moveAnim.interpolate({
+                                                    inputRange: [0, 1],
+                                                    outputRange: [0, dx * 0.5],
+                                                }),
+                                            },
+                                            {
+                                                translateY: moveAnim.interpolate({
+                                                    inputRange: [0, 1],
+                                                    outputRange: [0, dy * 0.5],
+                                                }),
+                                            },
+                                            {
+                                                scale: moveAnim.interpolate({
+                                                    inputRange: [0, 0.5, 1],
+                                                    outputRange: [0.55, 1.05, 0.5],
+                                                }),
+                                            },
+                                        ],
+                                    }}
+                                />
+
+                                {/* Ghost Trail 1 (75% lag, piece-colored rim trail) */}
+                                <Animated.View
+                                    pointerEvents="none"
+                                    style={{
+                                        position: 'absolute',
+                                        width: discSize,
+                                        height: discSize,
+                                        borderRadius: discSize / 2,
+                                        left: startLeft,
+                                        top: startTop,
+                                        backgroundColor: animCore,
+                                        borderColor: '#FFFFFF',
+                                        borderWidth: 2.5,
+                                        shadowColor: animAccent,
+                                        shadowOpacity: 0.85,
+                                        shadowRadius: 10,
+                                        zIndex: 98,
+                                        opacity: moveAnim.interpolate({
+                                            inputRange: [0, 0.2, 0.55, 0.85, 1],
+                                            outputRange: [0, 0.72, 0.32, 0.58, 0],
+                                        }),
+                                        transform: [
+                                            {
+                                                translateX: moveAnim.interpolate({
+                                                    inputRange: [0, 1],
+                                                    outputRange: [0, dx * 0.75],
+                                                }),
+                                            },
+                                            {
+                                                translateY: moveAnim.interpolate({
+                                                    inputRange: [0, 1],
+                                                    outputRange: [0, dy * 0.75],
+                                                }),
+                                            },
+                                            { scale: 0.88 },
+                                        ],
+                                    }}
+                                />
+
+                                {/* Main Gliding Sculpted Puck */}
+                                <Animated.View
+                                    pointerEvents="none"
+                                    style={[
+                                        styles.discOuter,
+                                        {
+                                            position: 'absolute',
+                                            width: discSize,
+                                            height: discSize,
+                                            borderRadius: discSize / 2,
+                                            left: startLeft,
+                                            top: startTop,
+                                            backgroundColor: animCore,
+                                            borderColor: '#FFFFFF',
+                                            borderWidth: 2.4,
+                                            shadowColor: animAccent,
+                                            shadowOpacity: 1,
+                                            shadowRadius: 10,
+                                            zIndex: 100,
+                                            transform: [
+                                                {
+                                                    translateX: moveAnim.interpolate({
+                                                        inputRange: [0, 1],
+                                                        outputRange: [0, dx],
+                                                    }),
+                                                },
+                                                {
+                                                    translateY: moveAnim.interpolate({
+                                                        inputRange: [0, 1],
+                                                        outputRange: [0, dy],
+                                                    }),
+                                                },
+                                                {
+                                                    scale: moveAnim.interpolate({
+                                                        inputRange: [0, 0.5, 1],
+                                                        outputRange: [1, animatingSegment.isJump ? 1.16 : 1.07, 1],
+                                                    }),
+                                                },
+                                            ],
+                                        },
+                                    ]}
+                                >
+                                    <Animated.View
+                                        pointerEvents="none"
+                                        style={[
+                                            StyleSheet.absoluteFill,
+                                            {
+                                                backgroundColor: animAccent,
+                                                borderRadius: discSize,
+                                                transform: [{ scale: 1.9 }],
+                                                opacity: moveAnim.interpolate({
+                                                    inputRange: [0, 0.5, 1],
+                                                    outputRange: [0, 0.45, 0],
+                                                }),
+                                            },
+                                        ]}
+                                    />
+                                    <View
+                                        style={{
+                                            width: discSize * 0.66,
+                                            height: discSize * 0.66,
+                                            borderRadius: (discSize * 0.66) / 2,
+                                            borderWidth: 1.2,
+                                            borderColor: animAccent + 'AA',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                        }}
+                                    >
+                                        {animPiece?.isKing && (
+                                            <CrownGlyph size={Math.max(11, Math.floor(discSize * 0.44))} />
+                                        )}
+                                    </View>
+                                </Animated.View>
+                            </>
+                        );
+                    })()}
                 </View>
             </View>
 
